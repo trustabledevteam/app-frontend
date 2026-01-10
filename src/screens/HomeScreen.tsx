@@ -44,6 +44,9 @@ export default function HomeScreen({ session }: HomeScreenProps) {
                 <Text style={styles.greeting}>Hello {username},</Text>
                 <Text style={styles.subGreeting}>what's up ! How was your day</Text>
             </View>
+            <TouchableOpacity>
+                <Image source={require('../../assets/check-box.png')} style={styles.iconRequests} />
+            </TouchableOpacity>
             <TouchableOpacity onPress={() => setDrawerVisible(true)}>
                 <Image source={require('../../assets/hamburger.png')} style={styles.icon} />
             </TouchableOpacity>
@@ -115,7 +118,8 @@ const styles = StyleSheet.create({
     header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
     greeting: { paddingTop: 24, fontSize: 24, fontWeight: 'bold', color: '#1E293B' },
     subGreeting: { fontSize: 16, color: '#64748B' },
-    icon: { width: 24, height: 24, tintColor: '#334155'},
+    iconRequests: { top:10, width: 24, height: 24, tintColor: '#334155'},
+    icon: { top: 10, width: 20, height: 20, tintColor: '#334155'},
     investedCard: { flexDirection: 'row', backgroundColor: '#3B82F6', borderRadius: 20, paddingHorizontal: 24, paddingVertical: 20, alignItems: 'center', justifyContent: 'space-between' },
     investedTextContainer: { flex: 1 },
     investedTitle: { color: '#1E293B', fontSize: 18, fontWeight: '600' },
@@ -129,7 +133,7 @@ const styles = StyleSheet.create({
     remainderTitle: { color: 'white', fontSize: 18, fontWeight: 'bold', marginBottom: 16 },
     remainderButton: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'white', borderRadius: 12, paddingVertical: 16, paddingHorizontal: 12, marginBottom: 12 },
     remainderButtonText: { color: '#334155', fontWeight: '500', fontSize: 12 },
-    arrowIcon: { width: 16, height: 16 },
+    arrowIcon: { left: 5, width: 16, height: 16 },
     statsColumn: { flex: 1.5, gap: 20 },
     statCard: { flex: 1, borderRadius: 20, padding: 20, justifyContent: 'center' },
     earningsCard: { backgroundColor: '#22C55E' },

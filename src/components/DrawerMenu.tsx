@@ -45,20 +45,20 @@ export default function DrawerMenu({ visible, onClose, onLogout }: DrawerMenuPro
 
           {/* Menu Items */}
           <View style={styles.menuWrapper}>
-            <MenuItem iconSource={require('../../assets/fund_black.png')} text="Banking details" />
-            <MenuItem iconSource={require('../../assets/high_five.png')} text="My Ratings" />
+            <MenuItem iconSource={require('../../assets/bank.png')} text="Banking details" />
+            <MenuItem iconSource={require('../../assets/star_rate.png')} text="My Ratings" />
             <MenuItem iconSource={require('../../assets/history.png')} text="History" />
-            <MenuItem iconSource={require('../../assets/nominee.png')} text="Nominee Details" />
+            <MenuItem iconSource={require('../../assets/candidacy.png')} text="Nominee Details" />
             <MenuItem iconSource={require('../../assets/kyc.png')} text="KYC status" />
             <MenuItem iconSource={require('../../assets/help.png')} text="Help and FAQ" />
-            <MenuItem iconSource={require('../../assets/plan_icon.png')} text="Terms and conditions" />
+            <MenuItem iconSource={require('../../assets/terms.png')} text="Terms and conditions" />
           </View>
 
           <View style={styles.separator} />
 
           {/* Logout Button */}
           <TouchableOpacity style={styles.menuItem} onPress={onLogout}>
-            <Image source={require('../../assets/pay_rem.png')} style={styles.menuIcon} />
+            <Image source={require('../../assets/logout.png')} style={styles.menuIcon} />
             <Text style={styles.menuText}>Logout</Text>
           </TouchableOpacity>
         </SafeAreaView>

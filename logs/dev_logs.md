@@ -29,3 +29,35 @@ Screen Development:
 SignInScreen.tsx: Created a new component that visually replicates the provided "Login" UI mockup. It includes all necessary fields (Email, Password) and navigation links.
 SignUpScreen.tsx: Created a component that replicates the "Create an Account" UI mockup. This includes a custom-built checkbox component to handle the "accept terms and conditions" feature.
 Initial Route: The SignInScreen has been set as the initial route, meaning it is the first screen a user sees when the app launches.
+
+Phase 2: Authentication Logic and Core UI Implementation
+Date: 2024-10-27
+This phase focused on integrating the backend authentication service (Supabase), building the main user dashboard (Home Screen), and implementing the core navigation flow, including a side drawer menu.
+Milestone 5: Supabase Authentication Integration
+Action: Connected the SignInScreen and SignUpScreen components to the Supabase backend.
+Credentials: Securely stored Supabase URL and Anon Key in a .env file, which is excluded from version control via .gitignore.
+Supabase Client: Created a singleton Supabase client in src/lib/supabase.ts, configured with AsyncStorage for session persistence in React Native.
+Functionality:
+Sign Up: The handleSignUp function now calls supabase.auth.signUp. The user's chosen username is passed in the options.data field to be stored in the user's metadata.
+Sign In: The handleSignIn function successfully authenticates users using supabase.auth.signInWithPassword.
+Milestone 6: Application Flow and Session Management
+Issue: On app startup, the HomeScreen would briefly appear before the SignInScreen, even for logged-out users. This was due to the asynchronous nature of checking the user's session.
+Resolution:
+Refactored App.tsx to include a loading state.
+The app now displays a SplashScreen with an activity indicator while supabase.auth.getSession() resolves.
+Once the session status is confirmed, the loading state is set to false, and the navigator correctly renders either the HomeScreen (for an active session) or the SignInScreen (for no session).
+User Flow Correction: The sign-up process was updated to ensure that after a user creates an account, they are always programmatically navigated back to the SignInScreen to log in manually, matching the required user journey.
+Milestone 7: Home Screen and Drawer Menu Implementation
+Action: Created the HomeScreen.tsx component, which serves as the main dashboard after a user logs in.
+Dynamic Data: The screen dynamically displays the user's name by retrieving it from session.user.user_metadata.username.
+Drawer Menu:
+A new reusable DrawerMenu.tsx component was created to serve as a side navigation menu.
+The hamburger icon in the HomeScreen header now toggles the visibility of this drawer menu.
+The "Sign Out" functionality was moved from the header icon into a dedicated "Logout" button within the drawer menu, providing a more intuitive user experience.
+Milestone 8: UI Refinement and Finalization
+Action: Performed a major UI overhaul on HomeScreen.tsx and DrawerMenu.tsx to precisely match the provided design mockups.
+Changes:
+Updated color palette, component dimensions, and layout spacing.
+Corrected the bottom navigation bar styling, ensuring the active tab ("Home") is visually highlighted.
+Replaced placeholder icons in the drawer menu with the correct assets as specified.
+The user has provided the final polished code, which has been integrated and is now considered the new baseline for the home screen and drawer UI.
