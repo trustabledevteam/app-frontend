@@ -9,13 +9,14 @@ import { supabase } from './src/lib/supabase';
 import SignInScreen from './src/screens/SignInScreen';
 import SignUpScreen from './src/screens/SignUpScreen';
 import HomeScreen from './src/screens/HomeScreen';
+import InvestmentDetailScreen from './src/screens/InvestmentDetailScreen'; // <-- 1. IMPORT NEW SCREEN
 
-// The stack now only needs to know about the Home screen for logged-in users
+// --- 2. UPDATE THE NAVIGATION STACK DEFINITION ---
 export type RootStackParamList = {
   SignIn: undefined;
   SignUp: undefined;
   Home: { session: Session };
-  // Applications screen is removed from here
+  InvestmentDetail: { schemeId: string }; // <-- Add this line, it expects a schemeId
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -52,11 +53,22 @@ export default function App() {
       <StatusBar style="dark" />
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'none' }}>
         {session && session.user ? (
-          // The logged-in stack now ONLY renders HomeScreen.
-          // HomeScreen itself will manage all the inner screens/tabs.
-          <Stack.Screen name="Home">
-            {(props) => <HomeScreen {...props} session={session} />}
-          </Stack.Screen>
+          <>
+            <Stack.Screen name="Home">
+              {(props) => <HomeScreen {...props} session={session} />}
+            </Stack.Screen>
+            {/* --- 3. ADD THE DETAIL SCREEN TO THE LOGGED-IN STACK --- */}
+            <Stack.Screen
+              name="InvestmentDetail"
+              children={(props) => (
+                <InvestmentDetailScreen
+                  navigation={props.navigation}
+                  route={props.route}
+                  // Add any additional props required by InvestmentsScreenProps here
+                />
+              )}
+            />
+          </>
         ) : (
           <>
             <Stack.Screen name="SignIn" component={SignInScreen} />
