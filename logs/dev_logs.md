@@ -61,3 +61,27 @@ Updated color palette, component dimensions, and layout spacing.
 Corrected the bottom navigation bar styling, ensuring the active tab ("Home") is visually highlighted.
 Replaced placeholder icons in the drawer menu with the correct assets as specified.
 The user has provided the final polished code, which has been integrated and is now considered the new baseline for the home screen and drawer UI.
+
+Phase 3: Core Feature Implementation & UI Refactoring
+Date: 2024-10-28
+This phase focused on implementing one of the most critical subscriber features: the ability to search and filter for chit schemes. It also involved a significant architectural refactor of the HomeScreen to support tab-based navigation.
+Milestone 9: Scheme Discovery Feature (Search & Filter)
+Database Policy: Implemented a new Row Level Security (RLS) policy on the public.schemes table. This policy grants read-only (SELECT) access to all authenticated users, allowing subscribers to view available chit schemes.
+Search Screen (SearchSchemesScreen.tsx):
+A new screen component was created to serve as the primary interface for scheme discovery.
+Implemented a search bar that queries the Supabase database in real-time. A debounce hook was used to prevent excessive API calls, ensuring a smooth user experience by only triggering a search after the user stops typing.
+The search logic performs an ilike text search on the scheme name column.
+Filter Modal (FilterModal.tsx):
+A reusable modal component was developed to handle advanced filtering.
+The UI allows users to filter schemes by Chit Value (exact match) and Duration (pre-defined options).
+The modal includes "Apply" and "Clear" functionality, which updates the filter state in the parent SearchSchemesScreen and re-triggers the database query.
+Milestone 10: HomeScreen Architectural Refactor for Tab Navigation
+State Management: The HomeScreen was refactored from a static view into a dynamic container. A new state variable, activeTab, was introduced to manage which view is currently visible.
+Conditional Rendering: The component now uses a switch statement (renderContent function) to conditionally render the appropriate child component (Dashboard, SearchSchemesScreen, or placeholders for future screens) based on the value of activeTab.
+Interactive Tab Bar:
+The TabIcon component was enhanced to accept an onPress prop, making the navigation bar interactive.
+Each icon in the tab bar now updates the activeTab state when pressed.
+Visual feedback was implemented to highlight the currently active tab with a distinct color, providing a clear user interface.
+Milestone 11: UI Update and Future Scaffolding
+Action: The "Chat" tab was officially replaced with an "investments" tab in the bottom navigation bar, as per the updated project requirements.
+Outcome: This change correctly sets up the user-facing navigation for the upcoming feature where subscribers will be able to view details of the chit funds they have joined. A placeholder view has been linked to this tab.
