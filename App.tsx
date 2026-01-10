@@ -10,15 +10,16 @@ import SignInScreen from './src/screens/SignInScreen';
 import SignUpScreen from './src/screens/SignUpScreen';
 import HomeScreen from './src/screens/HomeScreen';
 
+// The stack now only needs to know about the Home screen for logged-in users
 export type RootStackParamList = {
   SignIn: undefined;
   SignUp: undefined;
   Home: { session: Session };
+  // Applications screen is removed from here
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-// A simple loading component
 const SplashScreen = () => (
   <View style={styles.splashContainer}>
     <ActivityIndicator size="large" color="#3B82F6" />
@@ -30,13 +31,11 @@ export default function App() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // This promise gets the session from AsyncStorage
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
       setLoading(false);
     });
 
-    // This listener is for future auth events like SIGN_IN or SIGN_OUT
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
     });
@@ -53,6 +52,8 @@ export default function App() {
       <StatusBar style="dark" />
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'none' }}>
         {session && session.user ? (
+          // The logged-in stack now ONLY renders HomeScreen.
+          // HomeScreen itself will manage all the inner screens/tabs.
           <Stack.Screen name="Home">
             {(props) => <HomeScreen {...props} session={session} />}
           </Stack.Screen>
@@ -72,6 +73,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9', // Match your home screen background
+    backgroundColor: '#F1F5F9',
   },
 });

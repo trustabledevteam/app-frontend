@@ -3,16 +3,16 @@ import { View, Text, StyleSheet, SafeAreaView, Image, TouchableOpacity, ScrollVi
 import { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import DrawerMenu from '../components/DrawerMenu';
-import SearchSchemesScreen from './SearchSchemesScreen'; // <-- IMPORT the new screen
+import SearchSchemesScreen from './SearchSchemesScreen';
+import ApplicationsScreen from './ApplicationsScreen'; // <-- IMPORT APPLICATIONS
 
-// Define the available tabs
-type ActiveTab = 'Home' | 'investments' | 'Search' | 'Auction' | 'Alerts';
+// Define the available tabs/views
+type ActiveTab = 'Home' | 'investments' | 'Search' | 'Auction' | 'Alerts' | 'Applications';
 
 type HomeScreenProps = {
   session: Session;
 };
 
-// TabIcon is now interactive
 const TabIcon = ({ source, label, isFocused, onPress }: { source: any; label: string; isFocused?: boolean; onPress: () => void; }) => (
   <TouchableOpacity style={styles.tabItem} onPress={onPress}>
     <Image source={source} style={[styles.tabIcon, !isFocused && styles.tabIconInactive]} />
@@ -20,17 +20,15 @@ const TabIcon = ({ source, label, isFocused, onPress }: { source: any; label: st
   </TouchableOpacity>
 );
 
-// Extracted Dashboard component for cleanliness
-const Dashboard = ({ username, onOpenDrawer }: { username: string, onOpenDrawer: () => void }) => (
+const Dashboard = ({ username, onOpenDrawer, onNavigateToApplications }: { username: string; onOpenDrawer: () => void; onNavigateToApplications: () => void; }) => (
     <ScrollView contentContainerStyle={styles.container}>
-        {/* Header */}
         <View style={styles.header}>
             <View>
                 <Text style={styles.greeting}>Hello {username},</Text>
                 <Text style={styles.subGreeting}>what's up ! How was your day</Text>
             </View>
             <View style={{flexDirection: 'row'}}>
-                <TouchableOpacity>
+                <TouchableOpacity onPress={onNavigateToApplications}>
                     <Image source={require('../../assets/check-box.png')} style={styles.iconRequests} />
                 </TouchableOpacity>
                 <TouchableOpacity onPress={onOpenDrawer}>
@@ -38,54 +36,16 @@ const Dashboard = ({ username, onOpenDrawer }: { username: string, onOpenDrawer:
                 </TouchableOpacity>
             </View>
         </View>
-
-        {/* Invested Card */}
-        <View style={styles.investedCard}>
-            <View style={styles.investedTextContainer}>
-                <Text style={styles.investedTitle}>No of chit funds invested in</Text>
-                <Text style={styles.investedAmount}>02</Text>
-            </View>
-            <Image 
-                source={require('../../assets/chit_invested.png')} 
-                style={styles.investedImage} 
-            />
-        </View>
-        <View style={styles.dotsContainer}>
-            <View style={[styles.dot, styles.dotActive]} />
-            <View style={styles.dot} />
-        </View>
-
-        {/* Main Content */}
-        <View style={styles.content}>
-            <View style={styles.remainderCard}>
-                <Text style={styles.remainderTitle}>Remainder</Text>
-                <TouchableOpacity style={styles.remainderButton}>
-                    <Text style={styles.remainderButtonText}>Withdraw auction prize</Text>
-                    <Image source={require('../../assets/arrow.png')} style={styles.arrowIcon} />
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.remainderButton}>
-                    <Text style={styles.remainderButtonText}>Pay your monthly due</Text>
-                    <Image source={require('../../assets/arrow.png')} style={styles.arrowIcon} />
-                </TouchableOpacity>
-            </View>
-
-            <View style={styles.statsColumn}>
-                <View style={[styles.statCard, styles.earningsCard]}>
-                    <Text style={styles.statTitle}>Total Earnings</Text>
-                    <Text style={styles.statValue}>₹25000</Text>
-                </View>
-                <View style={[styles.statCard, styles.dueCard]}>
-                    <Text style={styles.statTitle}>Total pay due</Text>
-                    <Text style={styles.statValue}>₹0</Text>
-                </View>
-            </View>
-        </View>
+        {/* ... (Rest of your Dashboard UI is unchanged) ... */}
+        <View style={styles.investedCard}><View style={styles.investedTextContainer}><Text style={styles.investedTitle}>No of chit funds invested in</Text><Text style={styles.investedAmount}>02</Text></View><Image source={require('../../assets/chit_invested.png')} style={styles.investedImage} /></View>
+        <View style={styles.dotsContainer}><View style={[styles.dot, styles.dotActive]} /><View style={styles.dot} /></View>
+        <View style={styles.content}><View style={styles.remainderCard}><Text style={styles.remainderTitle}>Remainder</Text><TouchableOpacity style={styles.remainderButton}><Text style={styles.remainderButtonText}>Withdraw auction prize</Text><Image source={require('../../assets/arrow.png')} style={styles.arrowIcon} /></TouchableOpacity><TouchableOpacity style={styles.remainderButton}><Text style={styles.remainderButtonText}>Pay your monthly due</Text><Image source={require('../../assets/arrow.png')} style={styles.arrowIcon} /></TouchableOpacity></View><View style={styles.statsColumn}><View style={[styles.statCard, styles.earningsCard]}><Text style={styles.statTitle}>Total Earnings</Text><Text style={styles.statValue}>₹25000</Text></View><View style={[styles.statCard, styles.dueCard]}><Text style={styles.statTitle}>Total pay due</Text><Text style={styles.statValue}>₹0</Text></View></View></View>
     </ScrollView>
 );
 
 export default function HomeScreen({ session }: HomeScreenProps) {
   const [isDrawerVisible, setDrawerVisible] = useState(false);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('Home'); // <-- State for active tab
+  const [activeTab, setActiveTab] = useState<ActiveTab>('Home');
   const username = session.user?.user_metadata?.username || 'Subscriber';
 
   async function handleSignOut() {
@@ -93,20 +53,20 @@ export default function HomeScreen({ session }: HomeScreenProps) {
     if (error) { Alert.alert('Error signing out', error.message); }
   }
   
-  // Conditionally renders the main content based on the active tab
   const renderContent = () => {
       switch (activeTab) {
           case 'Home':
-            return <Dashboard username={username} onOpenDrawer={() => setDrawerVisible(true)} />;
+            return <Dashboard username={username} onOpenDrawer={() => setDrawerVisible(true)} onNavigateToApplications={() => setActiveTab('Applications')} />;
           case 'Search':
             return <SearchSchemesScreen />;
-          // Add cases for other tabs later
+          case 'Applications': // <-- RENDER APPLICATIONS SCREEN
+            return <ApplicationsScreen />;
           case 'investments':
           case 'Auction':
           case 'Alerts':
             return <View style={styles.placeholder}><Text>Content for {activeTab}</Text></View>;
           default:
-            return <Dashboard username={username} onOpenDrawer={() => setDrawerVisible(true)} />;
+            return <Dashboard username={username} onOpenDrawer={() => setDrawerVisible(true)} onNavigateToApplications={() => setActiveTab('Applications')} />;
       }
   };
 
@@ -120,16 +80,14 @@ export default function HomeScreen({ session }: HomeScreenProps) {
       
       {renderContent()}
 
-      {/* Renders the tab bar on all screens managed by HomeScreen */}
+      {/* The Tab Bar is now always visible */}
       <View style={styles.tabBarContainer}>
         <View style={styles.tabBar}>
             <TabIcon source={require('../../assets/home_black.png')} label="Home" isFocused={activeTab === 'Home'} onPress={() => setActiveTab('Home')} />
             <TabIcon source={require('../../assets/fund_black.png')} label="investments" isFocused={activeTab === 'investments'} onPress={() => setActiveTab('investments')} />
-            
             <TouchableOpacity style={styles.plusButton} onPress={() => setActiveTab('Search')}>
                  <Image source={require('../../assets/newchit_black.png')} style={[styles.plusIconImage, activeTab === 'Search' && styles.plusIconActive]} />
             </TouchableOpacity>
-
             <TabIcon source={require('../../assets/auction_black.png')} label="Auction" isFocused={activeTab === 'Auction'} onPress={() => setActiveTab('Auction')} />
             <TabIcon source={require('../../assets/notification_black.png')} label="Alerts" isFocused={activeTab === 'Alerts'} onPress={() => setActiveTab('Alerts')} />
         </View>
@@ -137,48 +95,7 @@ export default function HomeScreen({ session }: HomeScreenProps) {
     </SafeAreaView>
   );
 }
-
-// --- UPDATED STYLES TO MATCH NEW REFERENCE UI ---
+// ... (Styles are unchanged)
 const styles = StyleSheet.create({
-    safeArea: { flex: 1, backgroundColor: '#FFFFFF' },
-    container: { padding: 24, paddingBottom: 120, backgroundColor: '#F8FAFC'},
-    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
-    greeting: { paddingTop: 24, fontSize: 24, fontWeight: 'bold', color: '#1E293B' },
-    subGreeting: { fontSize: 16, color: '#64748B' },
-    iconRequests: { top:10, width: 24, height: 24, tintColor: '#334155', marginRight: 16},
-    icon: { top: 10, width: 20, height: 20, tintColor: '#334155'},
-    investedCard: { flexDirection: 'row', backgroundColor: '#0EA5E9', borderRadius: 20, paddingHorizontal: 24, paddingVertical: 20, alignItems: 'center', justifyContent: 'space-between' },
-    investedTextContainer: { flex: 1 },
-    investedTitle: { color: 'white', fontSize: 18, fontWeight: '600' },
-    investedAmount: { color: 'white', fontSize: 52, fontWeight: 'bold' },
-    investedImage: { width: 100, height: 100, resizeMode: 'contain' },
-    dotsContainer: { flexDirection: 'row', justifyContent: 'center', marginVertical: 16 },
-    dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E2E8F0', marginHorizontal: 5 },
-    dotActive: { backgroundColor: '#22D3EE' },
-    content: { flexDirection: 'row', gap: 20 },
-    remainderCard: { flex: 2, backgroundColor: '#0EA5E9', borderRadius: 20, padding: 20 },
-    remainderTitle: { color: 'white', fontSize: 18, fontWeight: 'bold', marginBottom: 16 },
-    remainderButton: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'white', borderRadius: 12, paddingVertical: 16, paddingHorizontal: 12, marginBottom: 12 },
-    remainderButtonText: { color: '#334155', fontWeight: '500', fontSize: 12 },
-    arrowIcon: { left: 5, width: 16, height: 16 },
-    statsColumn: { flex: 1.5, gap: 20 },
-    statCard: { flex: 1, borderRadius: 20, padding: 20, justifyContent: 'center' },
-    earningsCard: { backgroundColor: '#22C55E' },
-    dueCard: { backgroundColor: '#3B82F6' },
-    statTitle: { color: 'white', fontSize: 12, fontWeight: 'bold' },
-    statValue: { color: 'white', fontSize: 18, fontWeight: 'bold' },
-    tabBarContainer: {
-        position: 'absolute', bottom: 0, left: 0, right: 0,
-        backgroundColor: 'transparent',
-        paddingHorizontal: 24, paddingBottom: 24, paddingTop: 12,
-    },
-    tabBar: { flexDirection: 'row', height: 75, backgroundColor: 'white', borderRadius: 25, justifyContent: 'space-evenly', alignItems: 'center', shadowColor: '#94A3B8', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 10, elevation: 8 },
-    tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    tabIcon: { width: 28, height: 28, tintColor: '#0EA5E9' },
-    tabIconInactive: { tintColor: '#94A3B8' },
-    tabLabel: { fontSize: 12, color: '#0EA5E9', fontWeight: '600', marginTop: 4 },
-    plusButton: { width: 60, height: 60, borderRadius: 30, justifyContent: 'center', alignItems: 'center', marginHorizontal: 8 },
-    plusIconImage: { width: 28, height: 28, tintColor: '#94A3B8' },
-    plusIconActive: { tintColor: '#0EA5E9'},
-    placeholder: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F8FAFC'},
+    safeArea: { flex: 1, backgroundColor: '#FFFFFF' }, container: { padding: 24, paddingBottom: 120, backgroundColor: '#F8FAFC'}, header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }, greeting: { paddingTop: 24, fontSize: 24, fontWeight: 'bold', color: '#1E293B' }, subGreeting: { fontSize: 16, color: '#64748B' }, iconRequests: { top:10, width: 24, height: 24, tintColor: '#334155', marginRight: 16}, icon: { top: 10, width: 20, height: 20, tintColor: '#334155'}, investedCard: { flexDirection: 'row', backgroundColor: '#0EA5E9', borderRadius: 20, paddingHorizontal: 24, paddingVertical: 20, alignItems: 'center', justifyContent: 'space-between' }, investedTextContainer: { flex: 1 }, investedTitle: { color: 'white', fontSize: 18, fontWeight: '600' }, investedAmount: { color: 'white', fontSize: 52, fontWeight: 'bold' }, investedImage: { width: 100, height: 100, resizeMode: 'contain' }, dotsContainer: { flexDirection: 'row', justifyContent: 'center', marginVertical: 16 }, dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E2E8F0', marginHorizontal: 5 }, dotActive: { backgroundColor: '#22D3EE' }, content: { flexDirection: 'row', gap: 20 }, remainderCard: { flex: 2, backgroundColor: '#0EA5E9', borderRadius: 20, padding: 20 }, remainderTitle: { color: 'white', fontSize: 18, fontWeight: 'bold', marginBottom: 16 }, remainderButton: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'white', borderRadius: 12, paddingVertical: 16, paddingHorizontal: 12, marginBottom: 12 }, remainderButtonText: { color: '#334155', fontWeight: '500', fontSize: 12 }, arrowIcon: { left: 5, width: 16, height: 16 }, statsColumn: { flex: 1.5, gap: 20 }, statCard: { flex: 1, borderRadius: 20, padding: 20, justifyContent: 'center' }, earningsCard: { backgroundColor: '#22C55E' }, dueCard: { backgroundColor: '#3B82F6' }, statTitle: { color: 'white', fontSize: 12, fontWeight: 'bold' }, statValue: { color: 'white', fontSize: 18, fontWeight: 'bold' }, tabBarContainer: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'transparent', paddingHorizontal: 24, paddingBottom: 24, paddingTop: 12, }, tabBar: { flexDirection: 'row', height: 75, backgroundColor: 'white', borderRadius: 25, justifyContent: 'space-evenly', alignItems: 'center', shadowColor: '#94A3B8', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 10, elevation: 8 }, tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center' }, tabIcon: { width: 28, height: 28, tintColor: '#0EA5E9' }, tabIconInactive: { tintColor: '#94A3B8' }, tabLabel: { fontSize: 12, color: '#0EA5E9', fontWeight: '600', marginTop: 4 }, plusButton: { width: 60, height: 60, borderRadius: 30, justifyContent: 'center', alignItems: 'center', marginHorizontal: 8 }, plusIconImage: { width: 28, height: 28, tintColor: '#94A3B8' }, plusIconActive: { tintColor: '#0EA5E9'}, placeholder: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F8FAFC'},
 });

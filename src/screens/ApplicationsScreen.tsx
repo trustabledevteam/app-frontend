@@ -1,0 +1,110 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, Image, FlatList, ActivityIndicator } from 'react-native';
+import { supabase } from '../lib/supabase';
+
+type ApplicationStatus = 'SENT' | 'APPROVED' | 'REJECTED';
+
+// --- CONFIGURATION OBJECT FOR DYNAMIC STYLES ---
+const statusConfig = {
+    SENT: { text: 'Pending', icon: require('../../assets/history.png'), color: '#F59E0B' },
+    APPROVED: { text: 'Approved', icon: require('../../assets/check-box.png'), color: '#22C55E' },
+    REJECTED: { text: 'Rejected', icon: require('../../assets/cross.png'), color: '#EF4444' } // Assuming you have a 'cross.png' icon
+};
+
+const StatusTab = ({ label, status, activeTab, onPress }: { label: string, status: ApplicationStatus, activeTab: ApplicationStatus, onPress: (status: ApplicationStatus) => void }) => (
+    <TouchableOpacity style={styles.tab} onPress={() => onPress(status)}>
+        <Text style={[styles.tabText, activeTab === status && styles.tabTextActive]}>{label}</Text>
+        {activeTab === status && <View style={styles.activeTabIndicator} />}
+    </TouchableOpacity>
+);
+
+// --- APPLICATION CARD IS NOW DYNAMIC ---
+const ApplicationCard = ({ item }: { item: any }) => {
+    const currentStatus = item.status as ApplicationStatus;
+    const config = statusConfig[currentStatus] || statusConfig.SENT;
+
+    return (
+        <View style={styles.card}>
+            <Image source={require('../../assets/swirl_chit.png')} style={styles.cardLogo} />
+            <View style={styles.cardInfo}>
+                <Text style={styles.cardTitle}>{item.schemes.name}</Text>
+                <Text style={styles.cardValue}>₹{item.schemes.chit_value} / {item.schemes.duration} months</Text>
+            </View>
+            <View style={[styles.statusBadge, { backgroundColor: config.color }]}>
+                <Image source={config.icon} style={styles.statusIcon} />
+                <Text style={styles.statusText}>{config.text}</Text>
+            </View>
+        </View>
+    );
+};
+
+// Component no longer needs navigation prop
+export default function ApplicationsScreen() {
+    const [activeTab, setActiveTab] = useState<ApplicationStatus>('SENT');
+    const [applications, setApplications] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    const fetchApplications = useCallback(async () => {
+        setLoading(true);
+        // ... fetch logic is unchanged ...
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) { setLoading(false); return; }
+        const { data, error } = await supabase.from('scheme_requests').select(`*, schemes ( name, chit_value, duration )`).eq('subscriber_id', user.id);
+        if (error) { console.error('Error fetching applications:', error); }
+        else { setApplications(data || []); }
+        setLoading(false);
+    }, []);
+
+    useEffect(() => { fetchApplications(); }, [fetchApplications]);
+
+    const filteredData = applications.filter(app => app.status === activeTab);
+
+    return (
+        <SafeAreaView style={styles.safeArea}>
+            <View style={styles.header}>
+                 <Image source={require('../../assets/check-box.png')} style={styles.headerIcon} />
+                <Text style={styles.headerTitle}>Applications</Text>
+            </View>
+
+            <View style={styles.tabContainer}>
+                <StatusTab label="Sent" status="SENT" activeTab={activeTab} onPress={setActiveTab} />
+                <StatusTab label="Accepted" status="APPROVED" activeTab={activeTab} onPress={setActiveTab} />
+                <StatusTab label="Rejected" status="REJECTED" activeTab={activeTab} onPress={setActiveTab} />
+            </View>
+
+            {loading ? (
+                <ActivityIndicator style={{marginTop: 50}} size="large" />
+            ) : (
+                <FlatList
+                    data={filteredData}
+                    renderItem={({ item }) => <ApplicationCard item={item} />}
+                    keyExtractor={(item) => item.id}
+                    contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20 }}
+                    ListEmptyComponent={<Text style={styles.emptyText}>No applications in this category.</Text>}
+                />
+            )}
+        </SafeAreaView>
+    );
+}
+
+// --- UPDATED STYLES ---
+const styles = StyleSheet.create({
+    safeArea: { flex: 1, backgroundColor: 'white' },
+    header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 24, paddingBottom: 12 },
+    headerIcon: { top: 40, width: 28, height: 28, marginRight: 12 },
+    headerTitle: { top: 40,fontSize: 22, fontWeight: 'bold' },
+    tabContainer: { flexDirection: 'row', justifyContent: 'space-around', borderBottomWidth: 1, borderBottomColor: '#E2E8F0', marginHorizontal: 20 },
+    tab: { top: 40, flex: 1, paddingVertical: 12, alignItems: 'center' },
+    tabText: { color: '#64748B', fontSize: 16 },
+    tabTextActive: { color: '#3B82F6', fontWeight: 'bold' },
+    activeTabIndicator: { height: 3, backgroundColor: '#3B82F6', width: '100%', position: 'absolute', bottom: -1 },
+    card: { top:20, flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, padding: 16, marginTop: 16 },
+    cardLogo: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'white', marginRight: 12 },
+    cardInfo: { flex: 1 },
+    cardTitle: { color: '#1E293B', fontSize: 16, fontWeight: 'bold' },
+    cardValue: { color: '#64748B', fontSize: 14 },
+    statusBadge: { flexDirection: 'row', alignItems: 'center', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 },
+    statusIcon: { width: 16, height: 16, marginRight: 6, tintColor: 'white' },
+    statusText: { fontWeight: '500', color: 'white' },
+    emptyText: { textAlign: 'center', marginTop: 50, color: '#64748B' },
+});
