@@ -1,0 +1,195 @@
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, SafeAreaView, Image, TouchableOpacity, ScrollView, Alert } from 'react-native';
+import { Session } from '@supabase/supabase-js';
+import { supabase } from '../lib/supabase';
+import DrawerMenu from '../components/DrawerMenu'; // <-- IMPORT the new DrawerMenu
+
+// Define the props for this screen
+type HomeScreenProps = {
+  session: Session;
+};
+
+// A simple component for the bottom tab icons
+const TabIcon = ({ source, label, isFocused }: { source: any; label: string; isFocused?: boolean }) => (
+  <View style={styles.tabItem}>
+    <Image source={source} style={[styles.tabIcon, !isFocused && styles.tabIconInactive]} />
+    {isFocused && <Text style={styles.tabLabel}>{label}</Text>}
+  </View>
+);
+
+export default function HomeScreen({ session }: HomeScreenProps) {
+  const [isDrawerVisible, setDrawerVisible] = useState(false);
+  const username = session.user?.user_metadata?.username || 'Subscriber';
+
+  // The sign-out function remains the same, but will be passed to the drawer
+  async function handleSignOut() {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+        Alert.alert('Error signing out', error.message);
+    }
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <DrawerMenu
+        visible={isDrawerVisible}
+        onClose={() => setDrawerVisible(false)}
+        onLogout={handleSignOut}
+      />
+
+      <ScrollView contentContainerStyle={styles.container}>
+        {/* Header */}
+        <View style={styles.header}>
+            <View>
+                <Text style={styles.greeting}>Hello {username},</Text>
+                <Text style={styles.subGreeting}>what's up ! How was your day</Text>
+            </View>
+            <TouchableOpacity onPress={() => setDrawerVisible(true)}>
+                <Image source={require('../../assets/hamburger.png')} style={styles.icon} />
+            </TouchableOpacity>
+        </View>
+
+        {/* Invested Card */}
+        <View style={styles.investedCard}>
+            <View style={styles.investedTextContainer}>
+                <Text style={styles.investedTitle}>No of chit funds invested in</Text>
+                <Text style={styles.investedAmount}>02</Text>
+            </View>
+            <Image 
+                source={require('../../assets/chit_invested.png')} 
+                style={styles.investedImage} 
+            />
+        </View>
+        <View style={styles.dotsContainer}>
+            <View style={[styles.dot, styles.dotActive]} />
+            <View style={styles.dot} />
+        </View>
+
+        {/* Main Content */}
+        <View style={styles.content}>
+            <View style={styles.remainderCard}>
+                <Text style={styles.remainderTitle}>Remainder</Text>
+                <TouchableOpacity style={styles.remainderButton}>
+                    <Text style={styles.remainderButtonText}>Withdraw auction prize</Text>
+                    <Image source={require('../../assets/arrow.png')} style={styles.arrowIcon} />
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.remainderButton}>
+                    <Text style={styles.remainderButtonText}>Pay your monthly due</Text>
+                    <Image source={require('../../assets/arrow.png')} style={styles.arrowIcon} />
+                </TouchableOpacity>
+            </View>
+
+            <View style={styles.statsColumn}>
+                <View style={[styles.statCard, styles.earningsCard]}>
+                    <Text style={styles.statTitle}>Total Earnings</Text>
+                    <Text style={styles.statValue}>₹25000</Text>
+                </View>
+                <View style={[styles.statCard, styles.dueCard]}>
+                    <Text style={styles.statTitle}>Total pay due</Text>
+                    <Text style={styles.statValue}>₹0</Text>
+                </View>
+            </View>
+        </View>
+      </ScrollView>
+
+      {/* Custom Bottom Tab Bar */}
+      <View style={styles.tabBarContainer}>
+        <View style={styles.tabBar}>
+            <TabIcon source={require('../../assets/home_black.png')} label="Home" isFocused />
+            <TabIcon source={require('../../assets/fund_black.png')} label="Chat" />
+            <View style={styles.plusButton}>
+                <Image source={require('../../assets/newchit_black.png')} style={styles.plusIconImage} />
+            </View>
+            <TabIcon source={require('../../assets/auction_black.png')} label="Auction" />
+            <TabIcon source={require('../../assets/notification_black.png')} label="Alerts" />
+        </View>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+// --- UPDATED STYLES TO MATCH NEW REFERENCE UI ---
+const styles = StyleSheet.create({
+    safeArea: { flex: 1, backgroundColor: '#FFFFFF' },
+    container: { padding: 24, paddingBottom: 120, backgroundColor: '#F8FAFC'},
+    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
+    greeting: { paddingTop: 24, fontSize: 24, fontWeight: 'bold', color: '#1E293B' },
+    subGreeting: { fontSize: 16, color: '#64748B' },
+    icon: { width: 24, height: 24, tintColor: '#334155'},
+    investedCard: { flexDirection: 'row', backgroundColor: '#3B82F6', borderRadius: 20, paddingHorizontal: 24, paddingVertical: 20, alignItems: 'center', justifyContent: 'space-between' },
+    investedTextContainer: { flex: 1 },
+    investedTitle: { color: '#1E293B', fontSize: 18, fontWeight: '600' },
+    investedAmount: { color: '#1E293B', fontSize: 52, fontWeight: 'bold' },
+    investedImage: { width: 100, height: 100, resizeMode: 'contain' },
+    dotsContainer: { flexDirection: 'row', justifyContent: 'center', marginVertical: 16 },
+    dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E2E8F0', marginHorizontal: 5 },
+    dotActive: { backgroundColor: '#22D3EE' },
+    content: { flexDirection: 'row', gap: 20 },
+    remainderCard: { flex: 2, backgroundColor: '#3B82F6', borderRadius: 20, padding: 20 },
+    remainderTitle: { color: 'white', fontSize: 18, fontWeight: 'bold', marginBottom: 16 },
+    remainderButton: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'white', borderRadius: 12, paddingVertical: 16, paddingHorizontal: 12, marginBottom: 12 },
+    remainderButtonText: { color: '#334155', fontWeight: '500', fontSize: 12 },
+    arrowIcon: { width: 16, height: 16 },
+    statsColumn: { flex: 1.5, gap: 20 },
+    statCard: { flex: 1, borderRadius: 20, padding: 20, justifyContent: 'center' },
+    earningsCard: { backgroundColor: '#22C55E' },
+    dueCard: { backgroundColor: '#6366F1' },
+    statTitle: { color: 'white', fontSize: 12, fontWeight: 'bold' },
+    statValue: { color: 'white', fontSize: 18, fontWeight: 'bold' },
+    tabBarContainer: {
+        position: 'absolute',
+        bottom: 20,
+        left: 0,
+        right: 0,
+        backgroundColor: '#F8FAFC',
+        paddingHorizontal: 24,
+        paddingBottom: 24,
+        paddingTop: 12,
+    },
+    tabBar: {
+        flexDirection: 'row',
+        height: 75,
+        backgroundColor: 'white',
+        borderRadius: 25,
+        justifyContent: 'space-evenly',
+        alignItems: 'center',
+        shadowColor: '#94A3B8',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.2,
+        shadowRadius: 10,
+        elevation: 8,
+    },
+    tabItem: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    tabIcon: {
+        width: 28,
+        height: 28,
+        tintColor: '#3B82F6' // Active color
+    },
+    tabIconInactive: {
+        tintColor: '#94A3B8' // Inactive color
+    },
+    tabLabel: {
+        fontSize: 12,
+        color: '#3B82F6',
+        fontWeight: '600',
+        marginTop: 4,
+    },
+    plusButton: {
+        width: 60,
+        height: 60,
+        borderRadius: 30,
+        //backgroundColor: '#3B82F6',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginHorizontal: 8, // Give it some space
+    },
+    plusIconImage: {
+        width: 28,
+        height: 28,
+        tintColor: '#94A3B8'
+    },
+});
