@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { supabase } from '../lib/supabase';
 import FilterModal, { SchemeFilters } from '../components/FilterModal';
+import SchemeDetailScreen from '../components/SchemeDetailScreen';
 
 // Debounce hook for search input (no changes needed)
 const useDebounce = (value: string, delay: number) => {
@@ -42,6 +43,8 @@ export default function SearchSchemesScreen() {
   const [loading, setLoading] = useState(false);
   const [isFilterVisible, setFilterVisible] = useState(false);
   const [filters, setFilters] = useState<SchemeFilters>({ chitValue: '', duration: null });
+  // --- NEW STATE TO MANAGE THE SELECTED SCHEME ---
+  const [selectedScheme, setSelectedScheme] = useState<any | null>(null);
 
   const debouncedSearchQuery = useDebounce(searchQuery, 500);
 
@@ -49,56 +52,45 @@ export default function SearchSchemesScreen() {
     setLoading(true);
     let query = supabase.from('schemes').select('*');
 
-    if (debouncedSearchQuery) {
-      query = query.ilike('name', `%${debouncedSearchQuery}%`);
-    }
-    if (filters.chitValue) {
-      query = query.eq('chit_value', Number(filters.chitValue));
-    }
-    if (filters.duration) {
-      query = query.eq('duration', filters.duration);
-    }
+    if (debouncedSearchQuery) { query = query.ilike('name', `%${debouncedSearchQuery}%`); }
+    if (filters.chitValue) { query = query.eq('chit_value', Number(filters.chitValue)); }
+    if (filters.duration) { query = query.eq('duration', filters.duration); }
     
     const { data, error } = await query.limit(20);
 
-    if (error) {
-      console.error('Error fetching schemes:', error);
-    } else {
-      setResults(data || []);
-    }
+    if (error) { console.error('Error fetching schemes:', error); }
+    else { setResults(data || []); }
     setLoading(false);
   }, [debouncedSearchQuery, filters]);
 
-  useEffect(() => {
-    fetchSchemes();
-  }, [fetchSchemes]);
+  useEffect(() => { fetchSchemes(); }, [fetchSchemes]);
 
   const handleApplyFilters = (newFilters: SchemeFilters) => {
     setFilters(newFilters);
   };
 
-  // --- THIS IS THE UPDATED RENDERING LOGIC ---
+  // --- UPDATED RENDER ITEM TO BE PRESSABLE ---
   const renderSchemeItem = ({ item }: { item: any }) => (
-    <TouchableOpacity style={styles.schemeCard}>
-      {/* Left side with text info */}
+    <TouchableOpacity style={styles.schemeCard} onPress={() => setSelectedScheme(item)}>
       <View style={styles.schemeInfo}>
         <Text style={styles.schemeName}>{item.name}</Text>
         <Text style={styles.schemeValue}>
           {`${formatCurrency(item.chit_value)} - ${item.duration} months`}
         </Text>
       </View>
-
-      {/* Right side with logo */}
-      <Image
-        // Using a placeholder icon, you can make this dynamic later
-        source={require('../../assets/royal_chit.png')}
-        style={styles.schemeLogo}
-      />
+      <Image source={require('../../assets/royal_chit.png')} style={styles.schemeLogo} />
     </TouchableOpacity>
   );
 
   return (
     <View style={styles.container}>
+      {/* RENDER THE MODAL HERE */}
+      <SchemeDetailScreen 
+        visible={selectedScheme !== null} 
+        onClose={() => setSelectedScheme(null)} 
+        scheme={selectedScheme}
+      />
+
       <FilterModal
         visible={isFilterVisible}
         onClose={() => setFilterVisible(false)}
@@ -134,89 +126,19 @@ export default function SearchSchemesScreen() {
   );
 }
 
-// --- ALL STYLES HAVE BEEN UPDATED AND CLEANED UP ---
+// Styles remain the same
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingTop: 24,
-    backgroundColor: '#FFFFFF',
-  },
-  searchBarContainer: {
-    marginTop: 30,
-    marginHorizontal: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0EA5E9',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-  },
-  searchInput: {
-    flex: 1,
-    height: 44,
-    color: 'white',
-    fontSize: 16,
-  },
-  filterButton: {
-    padding: 8,
-  },
-  filterIcon: {
-    width: 24,
-    height: 24,
-    tintColor: 'white',
-  },
-  listContainer: {
-    paddingHorizontal: 24,
-    paddingTop: 20,
-  },
-  listTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#1E293B',
-    marginBottom: 16,
-  },
-  noResultsText: {
-    textAlign: 'center',
-    marginTop: 40,
-    color: '#64748B',
-  },
-  // New styles for the scheme card
-  schemeCard: {
-    backgroundColor: '#F0F9FF', // Light blue background
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    // Adding a subtle shadow for depth
-    shadowColor: '#94A3B8',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  schemeInfo: {
-    flex: 1, // Allows text to wrap if needed
-    marginRight: 12,
-  },
-  schemeName: {
-    fontSize: 16,
-    color: '#334155',
-    marginBottom: 4,
-    fontWeight: '500',
-  },
-  schemeValue: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#3B82F6',
-  },
-  schemeLogo: {
-    width: 60,
-    height: 60,
-    borderRadius: 30, // Make it a circle
-  },
+  container: { flex: 1, paddingTop: 24, backgroundColor: '#FFFFFF' },
+  searchBarContainer: { marginTop: 30, marginHorizontal: 24, flexDirection: 'row', alignItems: 'center', backgroundColor: '#0EA5E9', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4 },
+  searchInput: { flex: 1, height: 44, color: 'white', fontSize: 16 },
+  filterButton: { padding: 8 },
+  filterIcon: { width: 24, height: 24, tintColor: 'white' },
+  listContainer: { paddingHorizontal: 24, paddingTop: 20 },
+  listTitle: { fontSize: 18, fontWeight: 'bold', color: '#1E293B', marginBottom: 16 },
+  noResultsText: { textAlign: 'center', marginTop: 40, color: '#64748B' },
+  schemeCard: { backgroundColor: '#F0F9FF', borderRadius: 12, padding: 16, marginBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', shadowColor: '#94A3B8', shadowOffset: { width: 0, height: 2, }, shadowOpacity: 0.2, shadowRadius: 4, elevation: 3, },
+  schemeInfo: { flex: 1, marginRight: 12, },
+  schemeName: { fontSize: 18, color: '#334155', marginBottom: 4, fontWeight: '500', },
+  schemeValue: { fontSize: 16, fontWeight: 'bold', color: '#3B82F6', },
+  schemeLogo: { width: 50, height: 50, borderRadius: 30, },
 });

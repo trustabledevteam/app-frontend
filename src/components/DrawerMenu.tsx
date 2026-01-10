@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
   menuIcon: {
     width: 24,
     height: 24,
-    tintColor: '#3B82F6', // Use a consistent icon color
+    tintColor: '#0EA5E9',
     marginRight: 20,
   },
   menuText: {
