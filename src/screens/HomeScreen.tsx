@@ -1,27 +1,21 @@
 import React, { useState } from 'react';
-// --- 1. CORRECTED IMPORTS ---
 import { View, Text, StyleSheet, Image, TouchableOpacity, ScrollView, Alert } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context'; // Use this for SafeAreaView
-// --- END CORRECTION ---
-
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import DrawerMenu from '../components/DrawerMenu';
 import SearchSchemesScreen from './SearchSchemesScreen';
 import ApplicationsScreen from './ApplicationsScreen';
-import InvestmentsScreen from './InvestmentsScreen'; // Import the Investments screen
+import InvestmentsScreen from './InvestmentsScreen';
+import AuctionScreen from './AuctionScreen'; // <-- Import AuctionScreen
 
-// --- 2. ADD IMPORTS FOR NAVIGATION AND TYPE CHECKING ---
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { RootStackParamList } from '../../App'; // Assumes App.tsx is in the root
-import { useIsFocused } from '@react-navigation/native'; // Import the hook to check screen focus
-// --- END ADDITIONS ---
-
+import { RootStackParamList } from '../../App';
+import { useIsFocused } from '@react-navigation/native';
 
 // Define the available tabs/views
 type ActiveTab = 'Home' | 'investments' | 'Search' | 'Auction' | 'Alerts' | 'Applications';
 
-// --- 3. UPDATE PROPS TO RECEIVE NAVIGATION OBJECT CORRECTLY ---
 type HomeScreenProps = NativeStackScreenProps<RootStackParamList, 'Home'> & {
   session: Session;
 };
@@ -55,14 +49,10 @@ const Dashboard = ({ username, onOpenDrawer, onNavigateToApplications }: { usern
     </ScrollView>
 );
 
-// Destructure `navigation` from props
 export default function HomeScreen({ session, navigation }: HomeScreenProps) {
   const [isDrawerVisible, setDrawerVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('Home');
   const username = session.user?.user_metadata?.username || 'Subscriber';
-
-  // --- 4. ADD HOOK TO DETECT IF THIS SCREEN IS FOCUSED ---
-  // This will be `true` when HomeScreen is visible, and `false` when we navigate to InvestmentDetailScreen
   const isHomeScreenFocused = useIsFocused();
 
   async function handleSignOut() {
@@ -70,6 +60,7 @@ export default function HomeScreen({ session, navigation }: HomeScreenProps) {
     if (error) { Alert.alert('Error signing out', error.message); }
   }
   
+  // --- THIS IS THE CORRECTED RENDER LOGIC ---
   const renderContent = () => {
       switch (activeTab) {
           case 'Home':
@@ -78,13 +69,14 @@ export default function HomeScreen({ session, navigation }: HomeScreenProps) {
             return <SearchSchemesScreen />;
           case 'Applications':
             return <ApplicationsScreen />;
-          case 'investments': // <-- RENDER INVESTMENTS SCREEN
+          case 'investments':
             return <InvestmentsScreen 
                         navigation={navigation} 
                         onOpenDrawer={() => setDrawerVisible(true)} 
                         onNavigateToApplications={() => setActiveTab('Applications')} 
                     />;
-          case 'Auction':
+          case 'Auction': // <-- This case was missing in your version
+            return <AuctionScreen />;
           case 'Alerts':
             return <View style={styles.placeholder}><Text>Content for {activeTab}</Text></View>;
           default:
@@ -98,8 +90,6 @@ export default function HomeScreen({ session, navigation }: HomeScreenProps) {
       
       {renderContent()}
 
-      {/* --- 5. CORRECTED CONDITIONAL LOGIC FOR TAB BAR --- */}
-      {/* This reliably shows/hides the tab bar and prevents the crash */}
       {isHomeScreenFocused && (
         <View style={styles.tabBarContainer}>
           <View style={styles.tabBar}>

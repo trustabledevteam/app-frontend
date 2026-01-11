@@ -85,3 +85,42 @@ Visual feedback was implemented to highlight the currently active tab with a dis
 Milestone 11: UI Update and Future Scaffolding
 Action: The "Chat" tab was officially replaced with an "investments" tab in the bottom navigation bar, as per the updated project requirements.
 Outcome: This change correctly sets up the user-facing navigation for the upcoming feature where subscribers will be able to view details of the chit funds they have joined. A placeholder view has been linked to this tab.
+
+Phase 4: Core Subscriber Journey & Feature Implementation
+Date: 2026-01-11
+This phase focused on building the complete lifecycle for a subscriber's interaction with a chit scheme, from application to viewing their active investments and upcoming auctions. It also included a major navigation refactor and several critical bug fixes.
+Milestone 12: Scheme Application Flow
+Database Schema:
+Added a kyc_status column to the app_subscribers table to track user verification, defaulting to UNVERIFIED.
+Created a new scheme_requests table to store all applications from subscribers to join schemes.
+Implemented a custom SQL ENUM type (request_status) to ensure the status column in scheme_requests can only be 'SENT', 'APPROVED', or 'REJECTED'.
+Established foreign key relationships and a unique constraint to prevent duplicate applications.
+Application Logic:
+The "Join" button on the SchemeDetailScreen is now functional.
+The logic first checks the subscriber's kyc_status. If 'UNVERIFIED', it prompts the user to complete KYC.
+If 'VERIFIED', it inserts a new record into the scheme_requests table with a status of 'SENT'.
+Appropriate user feedback is provided via alerts for success, failure, or if an application already exists.
+Milestone 13: Application Status Tracking (ApplicationsScreen)
+UI Implementation:
+A new ApplicationsScreen.tsx component was created to match the provided UI, showing a user's sent, accepted, and rejected applications.
+The screen features a tabbed interface to filter applications based on their status.
+Data Fetching: The screen fetches all of the current user's scheme requests and joins with the schemes table to display relevant details like the chit name and value.
+Dynamic Status: The application cards are now dynamic, showing the correct status text and color-coded badge ('Pending', 'Approved', 'Rejected') based on the data retrieved from the database.
+Milestone 14: "My Chits" (Investments) Section & Navigation Refactor
+Architectural Shift: To ensure a persistent bottom navigation bar, the application's navigation was refactored. Screens like Applications and Investments are now managed as states within HomeScreen.tsx rather than separate routes in the main stack.
+Investments Screen:
+A new InvestmentsScreen.tsx was created. This screen fetches and displays only the schemes for which the user's join request has a status of 'APPROVED'.
+The UI was built to match the "My Chits" design, with functional "View" and "Pay" buttons on each card.
+Investment Detail Screen:
+A new InvestmentDetailScreen.tsx was created to display in-depth information about a specific investment when the "View" button is tapped.
+This screen was added to the main StackNavigator in App.tsx to allow it to be pushed on top of the HomeScreen, correctly hiding the bottom tab bar.
+The UI was meticulously styled to match the detailed reference image, including all info boxes and status cards.
+Milestone 15: E-Auction Feature
+Database Update: An auction_starttime column was added to the schemes table to store the specific time of an auction.
+UI Implementation: A new AuctionScreen.tsx was created to match the E-auction UI design.
+Data Fetching: The screen implements a two-step query: first, it gets all schemes the user is approved for; second, it fetches the full details for those specific schemes.
+Foreign Key Fix: Resolved a critical database error (Could not find a relationship between 'schemes' and 'app_subscribers') by backfilling an orphaned owner profile in the app_subscribers table and then successfully applying the correct foreign key constraint. This repaired the database integrity and unblocked the feature.
+Milestone 16: Critical Bug Fixes & Final Polish
+Crash Fix (Text strings must be rendered...): Resolved a fatal app crash that occurred when navigating to the InvestmentDetailScreen. The fix involved using the useIsFocused hook from React Navigation in HomeScreen.tsx to create a more robust method for conditionally hiding the tab bar.
+Deprecation Fix: Addressed the SafeAreaView deprecation warning by updating all relevant files to import SafeAreaView from react-native-safe-area-context instead of react-native.
+UI Consistency: Performed final styling adjustments on the InvestmentDetailScreen back button to ensure it matched the intended design.
