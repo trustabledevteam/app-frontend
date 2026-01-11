@@ -124,3 +124,33 @@ Milestone 16: Critical Bug Fixes & Final Polish
 Crash Fix (Text strings must be rendered...): Resolved a fatal app crash that occurred when navigating to the InvestmentDetailScreen. The fix involved using the useIsFocused hook from React Navigation in HomeScreen.tsx to create a more robust method for conditionally hiding the tab bar.
 Deprecation Fix: Addressed the SafeAreaView deprecation warning by updating all relevant files to import SafeAreaView from react-native-safe-area-context instead of react-native.
 UI Consistency: Performed final styling adjustments on the InvestmentDetailScreen back button to ensure it matched the intended design.
+
+Phase 5: Real-Time Auction and Lifecycle
+Date: 2026-01-11
+This phase focused on implementing the entire real-time auction lifecycle, from creating the live bidding environment to handling the auction's conclusion for both winners and non-winners. This involved significant database architecture, real-time subscriptions, and state management.
+Milestone 17: Database Architecture for Live Auctions
+Bids Table: Created the auction_bids table to store every bid in real-time. It includes foreign keys to schemes and app_subscribers, and stores the bid_amount.
+Winners Table: Created the auction_winners table to create a permanent record of the winner for each auction, including scheme_id, winner_id, winning_amount, and the date/time.
+Realtime Enabled: Explicitly enabled Supabase Realtime (WebSockets) on the auction_bids table by adding it to the supabase_realtime publication. This is the core mechanism that allows the app to receive live updates.
+Security Policies: Implemented robust Row Level Security (RLS) policies on auction_bids, ensuring users can view all bids within an auction they belong to, but can only place bids for themselves.
+Milestone 18: Live Auction Room Implementation (AuctionRoomScreen)
+UI Development: A new AuctionRoomScreen.tsx was created, meticulously styled to match the reference UI. This includes the top info bar, a scrollable area for bids, and a bottom footer for placing bids.
+Persistent Timer: The auction countdown timer logic was made persistent. It now calculates its initial state based on the auction's actual start time and duration from the database, ensuring the timer is synchronized for all users and does not reset if a user leaves and rejoins the screen.
+Real-Time Bid Subscription:
+The screen now establishes a real-time WebSocket connection to the auction_bids table via a Supabase Channel upon loading.
+It subscribes to INSERT events, instantly receiving new bids placed by any participant.
+The UI updates in real-time: new bids are added to the list, the "Current highest bid" in the info bar is updated, and the list automatically scrolls to the bottom to show the latest bid.
+Milestone 19: Winner Determination and Post-Auction Flow
+Automated Winner Logic:
+An advanced PostgreSQL RPC function (finalize_auction) was created on the backend. This secure function is called by the app when the timer hits zero. It identifies the highest bidder, records them in the auction_winners table, and returns the winner's details.
+The auction now ends automatically if a user bids the maximum amount (max_bid), providing a fast-paced conclusion.
+Post-Auction Screens:
+Created a new AuctionWinnerScreen.tsx to display a "Congratulations" message to the winning user.
+Created a new AuctionLoserScreen.tsx to inform non-winners who won the auction and to display the date of the next likely auction.
+Navigation Flow: The AuctionRoomScreen now correctly navigates the user to the appropriate end screen (AuctionWinner or AuctionLoser) based on the result from the finalize_auction function.
+Milestone 20: Auction List Enhancements (AuctionScreen)
+Stale Data Fix: Resolved a critical bug where the auction list would not show updated dates. The screen now uses the useIsFocused hook to automatically re-fetch data whenever the user navigates to it, and "Pull to Refresh" functionality was added.
+"Auction Ended" State: The logic for the "Participate" button was made more intelligent. It now checks two conditions to determine if an auction is over:
+If the current time has passed the auction's end time.
+If a winner for that specific auction date already exists in the auction_winners table.
+If an auction is over, the button now correctly displays "Auction Ended" and is disabled.
