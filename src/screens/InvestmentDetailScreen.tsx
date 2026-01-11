@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
         width: 24, 
         height: 24, 
         transform: [{ rotate: '180deg' }], 
-        tintColor: '#0EA5E9' 
+        //tintColor: '#0EA5E9' 
     },
     // --- END OF CORRECTION ---
 
@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
     transactionsTitle: { fontSize: 16, fontWeight: 'bold', color: '#1E293B' },
     transactionsSubtitle: { color: '#64748B' },
     arrowCircle: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#1E293B', justifyContent: 'center', alignItems: 'center' },
-    transactionsIcon: { width: 20, height: 20, tintColor: 'white' },
+    transactionsIcon: { width: 20, height: 20},
 
     statusGrid: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 20 },
     statusBox: { width: '48%', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 12, padding: 16, alignItems: 'center' },
