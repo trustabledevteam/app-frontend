@@ -3,8 +3,9 @@ import {
   View, Text, StyleSheet, TouchableOpacity, Modal, SafeAreaView, Image, ScrollView, Alert, ActivityIndicator
 } from 'react-native';
 import { supabase } from '../lib/supabase'; // <-- Import supabase
+import { useNavigation } from '@react-navigation/native'; 
 
-// ... (Props, DetailItem, and helper functions remain the same)
+
 type SchemeDetailScreenProps = {
   visible: boolean;
   onClose: () => void;
@@ -17,17 +18,16 @@ const formatDurationRange = (start: string, end: string) => { if (!start || !end
 
 export default function SchemeDetailScreen({ visible, onClose, scheme }: SchemeDetailScreenProps) {
   const [loading, setLoading] = useState(false); // <-- Add loading state
+  const navigation = useNavigation<any>(); 
 
   // --- NEW FUNCTION TO HANDLE JOIN REQUEST ---
   const handleJoin = async () => {
     if (!scheme) return;
     setLoading(true);
-
     try {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("User not found.");
 
-        // 1. Check user's KYC status
         const { data: subscriber, error: kycError } = await supabase
             .from('app_subscribers')
             .select('kyc_status')
@@ -35,31 +35,14 @@ export default function SchemeDetailScreen({ visible, onClose, scheme }: SchemeD
             .single();
 
         if (kycError) throw kycError;
-
-        // 2. If not verified, show alert
+        
         if (subscriber?.kyc_status !== 'VERIFIED') {
             Alert.alert("KYC Verification Required", "Please complete your KYC process before joining a scheme.");
-            setLoading(false);
-            return;
-        }
-
-        // 3. If verified, send the request
-        const { error: requestError } = await supabase
-            .from('scheme_requests')
-            .insert({
-                subscriber_id: user.id,
-                scheme_id: scheme.id,
-                status: 'SENT',
-            });
-
-        // Handle if user has already applied (violates unique constraint)
-        if (requestError && requestError.code === '23505') { // '23505' is the code for unique_violation
-            Alert.alert("Already Applied", "You have already sent a join request for this scheme.");
-        } else if (requestError) {
-            throw requestError;
         } else {
-            Alert.alert("Request Sent!", "Your application was sent successfully. You can track its status in the Applications section.");
-            onClose(); // Close the modal on success
+            // --- 3. THIS IS THE KEY CHANGE ---
+            // Navigate to the application form instead of inserting the request directly
+            onClose(); // Close the current modal first
+            navigation.navigate('SchemeApplication', { schemeId: scheme.id });
         }
     } catch (error: any) {
         Alert.alert("Error", error.message || "An unexpected error occurred.");

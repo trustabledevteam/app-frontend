@@ -4,7 +4,6 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { Session } from '@supabase/supabase-js';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
-
 import { supabase } from './src/lib/supabase';
 import SignInScreen from './src/screens/SignInScreen';
 import SignUpScreen from './src/screens/SignUpScreen';
@@ -14,6 +13,7 @@ import AuctionRoomScreen from './src/screens/AuctionRoomScreen';
 import AuctionWinnerScreen from './src/screens/AuctionWinnerScreen';
 import AuctionLoserScreen from './src/screens/AuctionLoserScreen';
 import ProfileSetupScreen from './src/screens/ProfileSetupScreen';
+import SchemeApplicationScreen from './src/screens/SchemeApplicationScreen';
 
 export type RootStackParamList = {
   SignIn: undefined;
@@ -24,6 +24,7 @@ export type RootStackParamList = {
   AuctionRoom: { scheme: any }; 
   AuctionWinner: { winningAmount: number };
   AuctionLoser: { winnerTicketId: string, winningAmount: number, nextAuctionDate: string };
+  SchemeApplication: { schemeId: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -102,6 +103,7 @@ export default function App() {
                       {(props) => <HomeScreen {...props} session={session} />}
                     </Stack.Screen>
                     <Stack.Screen name="InvestmentDetail" component={InvestmentDetailScreen}/>
+                     <Stack.Screen name="SchemeApplication" component={SchemeApplicationScreen} />
                     <Stack.Screen name="AuctionRoom" component={AuctionRoomScreen} /> 
                     <Stack.Screen name="AuctionWinner" component={AuctionWinnerScreen} /> 
                     <Stack.Screen name="AuctionLoser" component={AuctionLoserScreen} /> 
