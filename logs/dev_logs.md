@@ -154,3 +154,46 @@ Stale Data Fix: Resolved a critical bug where the auction list would not show up
 If the current time has passed the auction's end time.
 If a winner for that specific auction date already exists in the auction_winners table.
 If an auction is over, the button now correctly displays "Auction Ended" and is disabled.
+
+Phase 6: User Onboarding and Data Collection
+Date: 2026-01-12
+This phase focused on implementing the crucial data collection points in the user journey: the initial profile setup after a first-time login and the detailed application form required before joining a chit scheme.
+Milestone 21: Post-Login Profile Setup
+Database Schema: The app_subscribers table was extended by adding full_name and phone columns to store essential user information beyond the initial sign-up data. A database-level constraint was added to validate the phone number format.
+UI Implementation: A new ProfileSetupScreen.tsx was created. This screen is presented to users immediately after their first successful login.
+Conditional Navigation: The core navigation logic in App.tsx was significantly enhanced. It now performs a two-step check for logged-in users:
+Does a valid session exist?
+If yes, does the user's profile in app_subscribers have a full_name and phone?
+This ensures all users are funneled through the profile setup screen until their basic information is complete, after which they are seamlessly directed to the main HomeScreen.
+Milestone 22: Pre-Join Scheme Application Form
+Database & Storage:
+A comprehensive scheme_joining_details table was created to store all the required personal, identity, address, employment, and banking information for a scheme application.
+Several custom SQL types (gender_enum, employment_status_enum, account_type_enum) were created to ensure data integrity.
+A dedicated Supabase Storage bucket named joining_documents was created with strict RLS policies, allowing users to upload and view only their own documents in a secure folder structure.
+UI & Functionality:
+A new multi-part form screen, SchemeApplicationScreen.tsx, was built.
+The screen fetches the user's most recent application details to pre-fill the form, allowing for quick re-application to new schemes.
+Integrated expo-document-picker for file selection and @react-native-community/datetimepicker for a native date-of-birth selection experience.
+Application Flow Integration: The "Join" button logic in SchemeDetailScreen.tsx was refactored. Instead of directly creating a scheme_request, it now navigates the user to the SchemeApplicationScreen after a successful KYC status check. The final submission of this form is what triggers the creation of the scheme_request record.
+Phase 7: Database Migration and Finalization
+Date: 2026-01-12
+This phase addressed the critical task of migrating the entire application's schema to a new Supabase project which already contained a different version of the schemes table for an existing owner's web app. The primary goal was to harmonize the schemas without breaking the existing application.
+Milestone 23: Schema Harmonization and Migration Plan
+Analysis: The schemas of the schemes table from the old and new databases were compared, and key differences in column names were identified (duration vs. duration_months, total_members vs. members_count).
+Strategy: A safe, additive-only migration strategy was formulated. This involved adding missing columns required by the subscriber app to the new schemes table, rather than altering or deleting existing ones.
+Execution: A complete SQL script was created to run on the new database. This script added the missing columns (next_auction, auction_starttime, auction_duration) and created all other subscriber-specific tables (app_subscribers, scheme_requests, auction_bids, etc.).
+Milestone 24: Data Integrity Fix and Relationship Finalization
+Issue: A FOREIGN KEY violation error occurred when trying to link schemes.owner_id to app_subscribers.id. The root cause was that owner profiles, created before the new user trigger existed, were present in auth.users but not in app_subscribers.
+Resolution: A data correction step was added to the migration script. This step programmatically finds all "orphan" owner records in the schemes table and backfills their corresponding profiles into the app_subscribers table by pulling data from auth.users.
+Outcome: After the data was made consistent, all foreign key constraints were successfully applied. The essential handle_new_user trigger and finalize_auction RPC function were also created in the new database.
+Milestone 25: Frontend Code Adaptation
+Action: A thorough review of the entire React Native codebase was conducted.
+Outcome: All references to the old column names were updated in four key files (SearchSchemesScreen.tsx, InvestmentDetailScreen.tsx, AuctionScreen.tsx, and ApplicationsScreen.tsx) to match the new database schema (duration -> duration_months, total_members -> members_count).
+Phase 8: Final Polish and Security Lockdown
+Date: 2026-01-12
+Milestone 26: Dynamic Homepage Data
+Functionality: The "No of chit funds invested in" card on the HomeScreen dashboard was made dynamic.
+Implementation: The Dashboard component now fetches the count of all scheme_requests where the user's status is 'APPROVED' and displays this number, providing real-time, accurate information to the user.
+Milestone 27: Consolidated Security Policies (RLS)
+Action: A final, consolidated SQL script was created and executed to apply Row Level Security policies to every custom table in the database.
+Outcome: The application is now fully secured at the database level. Each policy is carefully scoped to the current user's ID (auth.uid()) or their approved scheme memberships, ensuring that users can only create, view, or update their own data and cannot access the sensitive information of other users. This completes the security foundation for the subscriber app.

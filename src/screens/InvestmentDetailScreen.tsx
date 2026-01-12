@@ -92,7 +92,7 @@ export default function InvestmentDetailScreen({ route, navigation }: Props) {
                         </View>
                     </View>
                     <View style={styles.mainCardBottom}>
-                        <Text style={styles.subInfoText}>Duration - {scheme.duration} months</Text>
+                        <Text style={styles.subInfoText}>Duration - {scheme.duration_months} months</Text>
                         <Text style={styles.subInfoText}>PSO number {scheme.pso_number || '-'}</Text>
                     </View>
                 </View>
@@ -100,7 +100,7 @@ export default function InvestmentDetailScreen({ route, navigation }: Props) {
                 {/* --- Grid of Four Info Boxes --- */}
                 <View style={styles.infoGrid}>
                     <InfoBox label="Monthly due" value={formatCurrency(scheme.monthly_due)} iconSource={require('../../assets/amount_icon.png')} />
-                    <InfoBox label="Total investment" value={scheme.total_members || scheme.duration} iconSource={require('../../assets/life_time_investment.png')} />
+                    <InfoBox label="Total investment" value={scheme.members_count || scheme.duration_months} iconSource={require('../../assets/life_time_investment.png')} />
                     <InfoBox label="Group" value={scheme.chit_id || '-'} iconSource={require('../../assets/Group 3.png')} />
                     <InfoBox label="Dividends" value={formatCurrency(30000)} iconSource={require('../../assets/amount_icon.png')} />
                 </View>

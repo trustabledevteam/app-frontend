@@ -54,7 +54,7 @@ export default function SearchSchemesScreen() {
 
     if (debouncedSearchQuery) { query = query.ilike('name', `%${debouncedSearchQuery}%`); }
     if (filters.chitValue) { query = query.eq('chit_value', Number(filters.chitValue)); }
-    if (filters.duration) { query = query.eq('duration', filters.duration); }
+    if (filters.duration) { query = query.eq('duration_months', filters.duration); }
     
     const { data, error } = await query.limit(20);
 
@@ -75,7 +75,7 @@ export default function SearchSchemesScreen() {
       <View style={styles.schemeInfo}>
         <Text style={styles.schemeName}>{item.name}</Text>
         <Text style={styles.schemeValue}>
-          {`${formatCurrency(item.chit_value)} - ${item.duration} months`}
+          {`${formatCurrency(item.chit_value)} - ${item.duration_months} months`}
         </Text>
       </View>
       <Image source={require('../../assets/royal_chit.png')} style={styles.schemeLogo} />

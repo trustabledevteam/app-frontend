@@ -66,7 +66,7 @@ const AuctionCard = ({ item }: { item: any }) => {
             <View style={styles.cardHeader}>
                 <Image source={require('../../assets/royal_chit.png')} style={styles.cardLogo} />
                 <Text style={styles.cardTitle}>{item.name}</Text>
-                <Text style={styles.auctionCount}>Auction 1/{item.duration}</Text>
+                <Text style={styles.auctionCount}>Auction 1/{item.duration_months}</Text>
             </View>
             <View style={styles.detailsGrid}>
                 <View style={styles.detailItem}><Text style={styles.detailLabel}>Scheme name</Text><Text style={styles.detailValue}>{item.name}</Text></View>

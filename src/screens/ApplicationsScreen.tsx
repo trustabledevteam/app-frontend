@@ -29,7 +29,7 @@ const ApplicationCard = ({ item }: { item: any }) => {
             <Image source={require('../../assets/swirl_chit.png')} style={styles.cardLogo} />
             <View style={styles.cardInfo}>
                 <Text style={styles.cardTitle}>{item.schemes.name}</Text>
-                <Text style={styles.cardValue}>₹{item.schemes.chit_value} / {item.schemes.duration} months</Text>
+                <Text style={styles.cardValue}>₹{item.schemes.chit_value} / {item.schemes.duration_months} months</Text>
             </View>
             <View style={[styles.statusBadge, { backgroundColor: config.color }]}>
                 <Image source={config.icon} style={styles.statusIcon} />
@@ -50,7 +50,7 @@ export default function ApplicationsScreen() {
         // ... fetch logic is unchanged ...
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) { setLoading(false); return; }
-        const { data, error } = await supabase.from('scheme_requests').select(`*, schemes ( name, chit_value, duration )`).eq('subscriber_id', user.id);
+        const { data, error } = await supabase.from('scheme_requests').select(`*, schemes ( name, chit_value, duration_months )`).eq('subscriber_id', user.id);
         if (error) { console.error('Error fetching applications:', error); }
         else { setApplications(data || []); }
         setLoading(false);
