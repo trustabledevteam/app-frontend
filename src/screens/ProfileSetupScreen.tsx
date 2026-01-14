@@ -27,22 +27,29 @@ export default function ProfileSetupScreen({ onComplete }: ProfileSetupScreenPro
 
     setLoading(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("User not found.");
+      const res = await supabase.auth.getUser();
+      // be defensive: some clients may return { data: null }
+      const user = res?.data?.user ?? null;
+      if (!user) throw new Error('User not found. Please sign in again.');
 
-      // 2. Update the database
-      const { error } = await supabase
-        .from('app_subscribers')
-        .update({ full_name: name.trim(), phone: phone })
-        .eq('id', user.id);
+      // 2. Upsert into `profiles` table (SQL trigger expects profiles)
+      const { data, error } = await supabase
+        .from('profiles')
+        .upsert({ id: user.id, full_name: name.trim(), phone: phone }, { onConflict: 'id' });
 
       if (error) throw error;
-      
-      // 3. Call the onComplete callback to notify App.tsx
-      onComplete();
 
-    } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to save details.');
+      // 3. Call the onComplete callback to notify App.tsx (guarded)
+      try {
+        onComplete && onComplete();
+      } catch (err) {
+        // non-fatal: log and continue
+        // eslint-disable-next-line no-console
+        console.warn('onComplete callback threw:', err);
+      }
+
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to save details.');
     } finally {
       setLoading(false);
     }
