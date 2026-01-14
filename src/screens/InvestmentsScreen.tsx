@@ -45,12 +45,15 @@ export default function InvestmentsScreen({ navigation, onOpenDrawer, onNavigate
         setLoading(true);
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) { setLoading(false); return; }
-
         const { data, error } = await supabase
-            .from('scheme_requests')
-            .select('*, schemes(*)') // Fetch all scheme details
-            .eq('subscriber_id', user.id)
-            .eq('status', 'APPROVED');
+            .from('scheme_enrollments')
+            .select(`
+                id,
+                ticket_number,
+                status,
+                schemes (*)
+            `)
+            .eq('subscriber_id', user.id);
 
         if (error) {
             console.error('Error fetching investments:', error);
@@ -62,6 +65,17 @@ export default function InvestmentsScreen({ navigation, onOpenDrawer, onNavigate
 
     useEffect(() => {
         fetchInvestments();
+
+        // Real-time listener: re-fetch when a new enrollment is added for this user
+        const channel = supabase
+          .channel('my_enrollments')
+          .on('postgres_changes',
+            { event: 'INSERT', schema: 'public', table: 'scheme_enrollments' },
+            () => fetchInvestments()
+          )
+          .subscribe();
+
+        return () => { supabase.removeChannel(channel); };
     }, [fetchInvestments]);
 
     return (
