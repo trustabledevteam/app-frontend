@@ -73,6 +73,9 @@ export default function SchemeApplicationScreen({ route, navigation }: Props) {
     // --- 2. STATE AND HANDLERS FOR NEW COMPONENTS ---
     const [showDobPicker, setShowDobPicker] = useState(false);
     const [showNomineeDobPicker, setShowNomineeDobPicker] = useState(false);
+    const [showNomineeSection, setShowNomineeSection] = useState(false);
+    const [nomineeSameAsSubscriber, setNomineeSameAsSubscriber] = useState(false);
+    const [nomineeIsMinor, setNomineeIsMinor] = useState(false);
     const [sameAsPermanent, setSameAsPermanent] = useState(false);
 
     const handleInputChange = (field: string, value: any) => {
@@ -93,6 +96,15 @@ export default function SchemeApplicationScreen({ route, navigation }: Props) {
         }
     };
 
+    const handleNomineeAddressToggle = (newValue: boolean) => {
+        setNomineeSameAsSubscriber(newValue);
+        if (newValue) {
+            setFormData((prev: any) => ({
+                ...prev,
+                nominee_address: `${prev.present_address_line1 || ''} ${prev.present_address_line2 || ''}, ${prev.present_city || ''} - ${prev.present_pincode || ''}`.trim(),
+            }));
+        }
+    };
     const handleSameAddressToggle = (newValue: boolean) => {
         setSameAsPermanent(newValue);
         if (newValue) {
@@ -141,38 +153,80 @@ export default function SchemeApplicationScreen({ route, navigation }: Props) {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) throw new Error("User not found.");
 
-            let pan_card_url = formData.pan_card_url;
+            // --- 1. UPLOAD DOCUMENTS (Example for PAN Card) ---
+            // You can add more for other documents like aadhaarDoc, bankDoc etc.
             if (panDoc) {
                 const fileExt = panDoc.name.split('.').pop();
-                const fileName = `${Date.now()}.${fileExt}`;
-                const { data, error } = await supabase.storage
-                    .from('joining_documents')
-                    .upload(`${user.id}/${schemeId}/${fileName}`, panDoc.uri, {
-                        contentType: panDoc.mimeType,
-                        upsert: true
-                    });
-                if (error) throw error;
-                pan_card_url = data.path;
+                const fileName = `pan-${Date.now()}.${fileExt}`;
+                const filePath = `${user.id}/${schemeId}/${fileName}`;
+                
+                const { error: uploadError } = await supabase.storage
+                    .from('documents') // Correct bucket name from your SQL
+                    .upload(filePath, panDoc.uri, { contentType: panDoc.mimeType });
+
+                if (uploadError) throw uploadError;
+                
+                // Create a record in the public.documents table
+                await supabase.from('documents').insert({
+                    owner_id: user.id, // Link to the profile
+                    file_path: filePath,
+                    document_type: 'PAN_CARD', // Example type
+                    document_name: panDoc.name,
+                    category: 'KYC'
+                });
             }
             
-            // Repeat for aadhaarDoc and bankDoc...
+            // --- 2. PREPARE AND UPDATE THE USER'S PROFILE ---
+            // This object maps your form state to the correct database column names
+            const profileUpdateData = {
+                full_name: formData.full_name,
+                phone: formData.phone,
+                dob: formData.dob,
+                gender: formData.gender,
+                pan_number: formData.pan_number,
+                aadhaar_number: formData.aadhaar_number,
+                perm_address_line1: formData.permanent_address_line1,
+                perm_address_line2: formData.permanent_address_line2,
+                perm_city: formData.permanent_city,
+                perm_state: formData.permanent_state,
+                perm_pincode: formData.permanent_pincode,
+                pres_address_line1: formData.present_address_line1,
+                pres_address_line2: formData.present_address_line2,
+                pres_city: formData.present_city,
+                pres_state: formData.present_state,
+                pres_pincode: formData.present_pincode,
+                employment_status: formData.employment_status,
+                monthly_income: formData.monthly_income,
+                employer_name: formData.employer_name,
+                bank_name: formData.bank_name,
+                account_number: formData.account_number,
+                ifsc_code: formData.ifsc_code,
+                account_type: formData.account_type,
+                verification_status: 'SUBMITTED' // Update their status
+            };
 
-            const detailsToSave = { ...formData, subscriber_id: user.id, scheme_id: schemeId, pan_card_url, };
-            delete detailsToSave.id;
-            
-            const { error: upsertError } = await supabase
-                .from('scheme_joining_details')
-                .upsert(detailsToSave, { onConflict: 'subscriber_id, scheme_id' });
-            
-            if (upsertError) throw upsertError;
+            const { error: profileError } = await supabase
+                .from('profiles')
+                .update(profileUpdateData)
+                .eq('id', user.id); // IMPORTANT: Update only this user's profile
 
+            if (profileError) throw profileError;
+            
+            // --- 3. CREATE THE PENDING REQUEST FOR THE OWNER ---
             const { error: requestError } = await supabase
-                .from('scheme_requests')
-                .insert({ subscriber_id: user.id, scheme_id: schemeId, status: 'SENT' });
+                .from('scheme_join_requests')
+                .insert({ 
+                    subscriber_id: user.id, 
+                    scheme_id: schemeId, 
+                    status: 'PENDING' 
+                });
             
-            if (requestError && requestError.code !== '23505') { throw requestError; } // Ignore if request already exists
+            if (requestError && requestError.code !== '23505') { 
+                throw requestError; 
+            }
 
-            Alert.alert("Success", "Your application has been sent! Track its status in the Applications section.");
+            // --- 4. SUCCESS ---
+            Alert.alert("Success", "Your application has been sent!");
             navigation.pop(2);
 
         } catch (error: any) {
@@ -239,6 +293,43 @@ export default function SchemeApplicationScreen({ route, navigation }: Props) {
                 <DocumentUploader label="PAN Card" fileName={panDoc?.name} onSelect={() => selectDocument(setPanDoc)} />
                 <DocumentUploader label="Aadhaar Card" fileName={aadhaarDoc?.name} onSelect={() => selectDocument(setAadhaarDoc)} />
                 <DocumentUploader label="Bank Proof" fileName={bankDoc?.name} onSelect={() => selectDocument(setBankDoc)} />
+
+                {/* --- Nominee Section (optional) --- */}
+                <Text style={styles.sectionTitle}>Nominee Details</Text>
+                <Checkbox label="Add a nominee for this subscription" value={showNomineeSection} onValueChange={setShowNomineeSection} />
+                {showNomineeSection && (
+                    <>
+                        <FormInput label="Nominee Name" value={formData.nominee_name} onChangeText={(val: string) => handleInputChange('nominee_name', val)} placeholder="Full name" />
+                        <View style={styles.inputGroup}>
+                            <Text style={styles.label}>Date of Birth</Text>
+                            <TouchableOpacity style={styles.input} onPress={() => setShowNomineeDobPicker(true)}>
+                                <Text style={formData.nominee_dob ? styles.dateText : styles.placeholderText}>
+                                    {formData.nominee_dob ? new Date(formData.nominee_dob).toLocaleDateString('en-GB') : 'Select Date'}
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                        {showNomineeDobPicker && (
+                            <DateTimePicker value={formData.nominee_dob ? new Date(formData.nominee_dob) : new Date()} mode="date" display="spinner" onChange={onNomineeDobChange} />
+                        )}
+                        <View style={styles.inputGroup}><Text style={styles.label}>Gender</Text><RadioGroup options={['Male', 'Female', 'Other']} selectedValue={formData.nominee_gender} onSelect={(val) => handleInputChange('nominee_gender', val)} /></View>
+                        <FormInput label="Relationship" value={formData.nominee_relationship} onChangeText={(val: string) => handleInputChange('nominee_relationship', val)} placeholder="Relationship" />
+                        <FormInput label="Nominee Phone" value={formData.nominee_phone} onChangeText={(val: string) => handleInputChange('nominee_phone', val)} placeholder="+91 98765 43210" keyboardType="numeric" />
+                        <FormInput label="Nominee Email" value={formData.nominee_email} onChangeText={(val: string) => handleInputChange('nominee_email', val)} placeholder="nominee@email.com" />
+                        <FormInput label="Nominee Aadhaar" value={formData.nominee_aadhaar} onChangeText={(val: string) => handleInputChange('nominee_aadhaar', val)} placeholder="1234 5678 9012" keyboardType="numeric" />
+                        <FormInput label="Nominee PAN" value={formData.nominee_pan} onChangeText={(val: string) => handleInputChange('nominee_pan', val)} placeholder="ABCDE1234F" />
+                        <Checkbox label="Nominee address same as subscriber" value={nomineeSameAsSubscriber} onValueChange={handleNomineeAddressToggle} />
+                        <FormInput label="Nominee Address" value={formData.nominee_address} onChangeText={(val: string) => handleInputChange('nominee_address', val)} placeholder="Enter nominee's full address..." />
+                        <Checkbox label="Nominee is a minor (below 18 years)" value={nomineeIsMinor} onValueChange={(val) => { setNomineeIsMinor(val); if (!val) { handleInputChange('guardian_name', ''); handleInputChange('guardian_relation', ''); } }} />
+                        {nomineeIsMinor && (
+                            <>
+                                <Text style={[styles.sectionTitle, { marginTop: 8, marginBottom: 8 }]}>Guardian details required for minor nominee:</Text>
+                                <FormInput label="Guardian Name" value={formData.guardian_name} onChangeText={(val: string) => handleInputChange('guardian_name', val)} placeholder="Full name" />
+                                <FormInput label="Guardian Relation" value={formData.guardian_relation} onChangeText={(val: string) => handleInputChange('guardian_relation', val)} placeholder="Relation" />
+                            </>
+                        )}
+                    </>
+                )}
+
                 <TouchableOpacity style={styles.submitButton} onPress={handleSubmit} disabled={isSubmitting}>
                     {isSubmitting ? <ActivityIndicator color="white" /> : <Text style={styles.submitButtonText}>Submit Application</Text>}
                 </TouchableOpacity>
