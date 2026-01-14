@@ -27,44 +27,77 @@ const StatusBox = ({ value, label, iconSource }: { value: string, label: string,
 
 // Helper functions for formatting data
 const formatCurrency = (value: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 }).format(value);
-const formatDateRange = (start: string, end: string) => {
-    if (!start || !end) return '-';
+const formatDateRange = (start: string, durationMonths: number) => {
+    if (!start || !durationMonths) return 'N/A';
+
     const startDate = new Date(start);
-    const endDate = new Date(end);
-    const startStr = startDate.toLocaleDateString('en-GB', { month: 'short', day: '2-digit', year: 'numeric' });
-    const endStr = endDate.toLocaleDateString('en-GB', { month: 'short', day: '2-digit', year: 'numeric' });
+    
+    // Calculate the end date
+    const endDate = new Date(startDate);
+    endDate.setMonth(startDate.getMonth() + durationMonths);
+
+    // Format the dates for display
+    const options: Intl.DateTimeFormatOptions = { month: 'short', day: '2-digit', year: 'numeric' };
+    const startStr = startDate.toLocaleDateString('en-GB', options);
+    const endStr = endDate.toLocaleDateString('en-GB', options);
+    
     return `${startStr} to\n${endStr}`;
 };
 
 
 export default function InvestmentDetailScreen({ route, navigation }: Props) {
-    const { schemeId, enrollmentId } = route.params;
+    const { schemeId } = route.params;
     const [scheme, setScheme] = useState<any>(null);
+    const [enrollment, setEnrollment] = useState<any>(null);
     const [loading, setLoading] = useState(true);
 
+    // --- UPDATED useEffect TO FETCH FROM MULTIPLE TABLES ---
     useEffect(() => {
-        const fetchSchemeDetails = async () => {
+        const fetchDetails = async () => {
             if (!schemeId) return;
-            const { data, error } = await supabase
-                .from('schemes')
-                .select('*')
-                .eq('id', schemeId)
-                .single();
-            
-            if (error) {
-                Alert.alert('Error', 'Could not fetch scheme details.');
-                console.error(error);
-            } else {
-                setScheme(data);
+
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) {
+                Alert.alert('Error', 'User not found.');
+                setLoading(false);
+                return;
             }
+
+            // Promise.all allows us to fetch from both tables concurrently for better performance
+            const [schemeResult, enrollmentResult] = await Promise.all([
+                // Fetch 1: Get general scheme details
+                supabase.from('schemes').select('*').eq('id', schemeId).single(),
+                
+                // Fetch 2: Get user-specific enrollment details for this scheme
+                supabase.from('scheme_enrollments')
+                    .select('*')
+                    .eq('subscriber_id', user.id)
+                    .eq('scheme_id', schemeId)
+                    .single()
+            ]);
+
+            if (schemeResult.error) {
+                Alert.alert('Error', 'Could not fetch scheme details.');
+                console.error(schemeResult.error);
+            } else {
+                setScheme(schemeResult.data);
+            }
+
+            if (enrollmentResult.error && enrollmentResult.error.code !== 'PGRST116') {
+                // Ignore "no rows found" error, but log others
+                console.error('Error fetching enrollment:', enrollmentResult.error);
+            } else {
+                setEnrollment(enrollmentResult.data);
+            }
+
             setLoading(false);
         };
-        fetchSchemeDetails();
+        fetchDetails();
     }, [schemeId]);
 
     // --- NEW FUNCTION TO HANDLE ADDING A NOMINEE ---
     const handleAddNominee = () => {
-        if (!enrollmentId) {
+        if (!enrollment) {
             Alert.alert('Error', 'Enrollment ID not found. Cannot add nominee.');
             return;
         }
@@ -86,14 +119,13 @@ export default function InvestmentDetailScreen({ route, navigation }: Props) {
         return <SafeAreaView style={styles.centered}><Text>Scheme not found.</Text></SafeAreaView>;
     }
 
-    return (
+   return (
         <SafeAreaView style={styles.safeArea}>
             <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
                 <Image source={require('../../assets/arrow.png')} style={styles.backIcon} />
             </TouchableOpacity>
 
             <ScrollView contentContainerStyle={styles.container}>
-                {/* --- Main Blue Header Card --- */}
                 <View style={styles.mainCard}>
                     <View style={styles.mainCardTop}>
                         <Image source={require('../../assets/royal_chit.png')} style={styles.mainLogo} />
@@ -104,24 +136,22 @@ export default function InvestmentDetailScreen({ route, navigation }: Props) {
                         <View style={styles.divider} />
                         <View style={styles.tenure}>
                             <Text style={styles.tenureLabel}>Tenure</Text>
-                            <Text style={styles.tenureValue}>{formatDateRange(scheme.start_date, scheme.end_date)}</Text>
+                            <Text style={styles.tenureValue}>{formatDateRange(scheme.start_date, scheme.duration_months)}</Text>
                         </View>
                     </View>
                     <View style={styles.mainCardBottom}>
-                        <Text style={styles.subInfoText}>Duration - {scheme.duration} months</Text>
+                        <Text style={styles.subInfoText}>Duration - {scheme.duration_months} months</Text>
                         <Text style={styles.subInfoText}>PSO number {scheme.pso_number || '-'}</Text>
                     </View>
                 </View>
 
-                {/* --- Grid of Four Info Boxes --- */}
                 <View style={styles.infoGrid}>
-                    <InfoBox label="Monthly due" value={formatCurrency(scheme.monthly_due)} iconSource={require('../../assets/amount_icon.png')} />
-                    <InfoBox label="Total investment" value={scheme.total_members || scheme.duration} iconSource={require('../../assets/life_time_investment.png')} />
-                    <InfoBox label="Group" value={scheme.chit_id || '-'} iconSource={require('../../assets/Group 3.png')} />
-                    <InfoBox label="Dividends" value={formatCurrency(30000)} iconSource={require('../../assets/amount_icon.png')} />
+                    <InfoBox label="Monthly due" value={formatCurrency(scheme.monthly_due)} iconSource={require('../../assets/monthly_due.png')} />
+                    <InfoBox label="Total investment" value={scheme.members_count} iconSource={require('../../assets/tot_invest.png')} />
+                    <InfoBox label="Group" value={enrollment?.ticket_number ? `TKT-${enrollment.ticket_number}` : (scheme.chit_id || '-')} iconSource={require('../../assets/group.png')} />
+                    <InfoBox label="Dividends" value={formatCurrency(0)} iconSource={require('../../assets/pie.png')} />
                 </View>
 
-                {/* --- View Transactions Button --- */}
                 <TouchableOpacity style={styles.transactionsButton}>
                     <View>
                         <Text style={styles.transactionsTitle}>View transactions</Text>
@@ -132,7 +162,6 @@ export default function InvestmentDetailScreen({ route, navigation }: Props) {
                     </View>
                 </TouchableOpacity>
 
-                {/* --- ADD / VIEW NOMINEE BUTTON --- */}
                 <TouchableOpacity style={[styles.transactionsButton, { marginTop: 12 }]} onPress={handleAddNominee}>
                     <View>
                         <Text style={styles.transactionsTitle}>Add / View Nominee</Text>
@@ -143,7 +172,6 @@ export default function InvestmentDetailScreen({ route, navigation }: Props) {
                     </View>
                 </TouchableOpacity>
 
-                {/* --- Grid of Two Status Boxes --- */}
                 <View style={styles.statusGrid}>
                     <StatusBox value="06" label="balance installments" iconSource={require('../../assets/pay_rem.png')} />
                     <StatusBox value="Yet to win" label="Auction status" iconSource={require('../../assets/auction_black.png')} />

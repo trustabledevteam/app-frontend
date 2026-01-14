@@ -2,8 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image, FlatList, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
+import { useIsFocused } from '@react-navigation/native'; // Import useIsFocused for re-fetching
 
-// Props to receive navigation functions from HomeScreen
+// Props to receive navigation functions
 type InvestmentsScreenProps = {
     navigation: any;
     onOpenDrawer: () => void;
@@ -40,20 +41,23 @@ const InvestmentCard = ({ item, onView }: { item: any, onView: (schemeId: string
 export default function InvestmentsScreen({ navigation, onOpenDrawer, onNavigateToApplications }: InvestmentsScreenProps) {
     const [investments, setInvestments] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const isFocused = useIsFocused(); // Hook to know when the screen is visible
 
+    // --- THIS IS THE CORRECTED DATA FETCHING LOGIC ---
     const fetchInvestments = useCallback(async () => {
         setLoading(true);
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) { setLoading(false); return; }
+
+        // Fetch from 'scheme_join_requests' where status is 'ACCEPTED'
         const { data, error } = await supabase
-            .from('scheme_enrollments')
+            .from('scheme_join_requests')
             .select(`
-                id,
-                ticket_number,
-                status,
-                schemes (*)
+                *,
+                schemes ( * ) 
             `)
-            .eq('subscriber_id', user.id);
+            .eq('subscriber_id', user.id)
+            .eq('status', 'ACCEPTED'); // The key is to filter by 'ACCEPTED' status
 
         if (error) {
             console.error('Error fetching investments:', error);
@@ -64,19 +68,12 @@ export default function InvestmentsScreen({ navigation, onOpenDrawer, onNavigate
     }, []);
 
     useEffect(() => {
-        fetchInvestments();
-
-        // Real-time listener: re-fetch when a new enrollment is added for this user
-        const channel = supabase
-          .channel('my_enrollments')
-          .on('postgres_changes',
-            { event: 'INSERT', schema: 'public', table: 'scheme_enrollments' },
-            () => fetchInvestments()
-          )
-          .subscribe();
-
-        return () => { supabase.removeChannel(channel); };
-    }, [fetchInvestments]);
+        // Re-fetch data every time the user navigates to this screen
+        if (isFocused) {
+            fetchInvestments();
+        }
+    }, [isFocused, fetchInvestments]);
+    // --- END OF CORRECTION ---
 
     return (
         <SafeAreaView style={styles.safeArea}>
@@ -105,12 +102,18 @@ export default function InvestmentsScreen({ navigation, onOpenDrawer, onNavigate
                     )}
                     keyExtractor={(item) => item.id}
                     contentContainerStyle={{ padding: 20 }}
-                    ListEmptyComponent={<Text style={styles.emptyText}>You have not joined any chits yet.</Text>}
+                    ListEmptyComponent={
+                        <View style={styles.emptyContainer}>
+                            <Text style={styles.emptyText}>You have not joined any chits yet.</Text>
+                        </View>
+                    }
                 />
             )}
         </SafeAreaView>
     );
 }
+
+// Added emptyContainer style for better centering
 const styles = StyleSheet.create({
     safeArea: { flex: 1, backgroundColor: 'white' },
     header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20 },
@@ -128,5 +131,15 @@ const styles = StyleSheet.create({
     viewButton: { backgroundColor: 'white', paddingHorizontal: 20, paddingVertical: 4, borderRadius: 6, marginBottom: 4 },
     payButton: { backgroundColor: 'white', paddingHorizontal: 20, paddingVertical: 4, borderRadius: 6 },
     buttonText: { color: '#0EA5E9', fontWeight: 'bold' },
-    emptyText: { textAlign: 'center', marginTop: 50, color: '#64748B' },
+    emptyContainer: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginTop: 50
+    },
+    emptyText: { 
+        textAlign: 'center', 
+        color: '#64748B',
+        fontSize: 16
+    },
 });
