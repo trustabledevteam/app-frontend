@@ -38,7 +38,7 @@ const formatDateRange = (start: string, end: string) => {
 
 
 export default function InvestmentDetailScreen({ route, navigation }: Props) {
-    const { schemeId } = route.params;
+    const { schemeId, enrollmentId } = route.params;
     const [scheme, setScheme] = useState<any>(null);
     const [loading, setLoading] = useState(true);
 
@@ -61,6 +61,22 @@ export default function InvestmentDetailScreen({ route, navigation }: Props) {
         };
         fetchSchemeDetails();
     }, [schemeId]);
+
+    // --- NEW FUNCTION TO HANDLE ADDING A NOMINEE ---
+    const handleAddNominee = () => {
+        if (!enrollmentId) {
+            Alert.alert('Error', 'Enrollment ID not found. Cannot add nominee.');
+            return;
+        }
+
+        Alert.alert(
+            'Add Nominee',
+            'This will open a form to add nominee details for this specific investment.',
+            [{ text: 'OK' }]
+        );
+        // Real implementation might navigate to a nominee form screen:
+        // navigation.navigate('AddNominee', { enrollmentId });
+    };
 
     if (loading) {
         return <SafeAreaView style={styles.centered}><ActivityIndicator size="large" color="#0EA5E9" /></SafeAreaView>;
@@ -110,6 +126,17 @@ export default function InvestmentDetailScreen({ route, navigation }: Props) {
                     <View>
                         <Text style={styles.transactionsTitle}>View transactions</Text>
                         <Text style={styles.transactionsSubtitle}>Track your cash flow</Text>
+                    </View>
+                    <View style={styles.arrowCircle}>
+                       <Image source={require('../../assets/arrow.png')} style={styles.transactionsIcon} />
+                    </View>
+                </TouchableOpacity>
+
+                {/* --- ADD / VIEW NOMINEE BUTTON --- */}
+                <TouchableOpacity style={[styles.transactionsButton, { marginTop: 12 }]} onPress={handleAddNominee}>
+                    <View>
+                        <Text style={styles.transactionsTitle}>Add / View Nominee</Text>
+                        <Text style={styles.transactionsSubtitle}>Secure your investment</Text>
                     </View>
                     <View style={styles.arrowCircle}>
                        <Image source={require('../../assets/arrow.png')} style={styles.transactionsIcon} />
