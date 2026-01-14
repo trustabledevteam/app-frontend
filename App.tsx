@@ -36,56 +36,70 @@ const SplashScreen = () => (
 );
 
 export default function App() {
-  const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [session, setSession] = useState<Session | null>(null);
   const [profileComplete, setProfileComplete] = useState(false);
 
   const handleProfileComplete = () => {
     setProfileComplete(true);
   };
   
-  // --- THIS IS THE CORRECTED useEffect LOGIC ---
   useEffect(() => {
-    // This function checks the profile completeness for a given session.
-    const checkProfile = async (currentSession: Session) => {
-      const { data: profile } = await supabase
-        .from('app_subscribers')
-        .select('full_name, phone')
-        .eq('id', currentSession.user.id)
-        .single();
-      
-      if (profile && profile.full_name && profile.phone) {
-        setProfileComplete(true);
-      } else {
-        setProfileComplete(false);
-      }
+    // --- THIS IS THE FINAL AND MOST ROBUST LOGIC ---
+
+    const initializeSession = async () => {
+        // 1. Manually refresh the session. This forces a network call.
+        // If the stored token is invalid (e.g., server was restarted),
+        // it will return { data: { session: null } }.
+        const { data: { session: refreshedSession }, error } = await supabase.auth.refreshSession();
+
+        // 2. Check the profile ONLY IF the refreshed session is valid.
+        if (refreshedSession) {
+            setSession(refreshedSession);
+            const { data: profile } = await supabase
+                .from('app_subscribers')
+                .select('full_name, phone')
+                .eq('id', refreshedSession.user.id)
+                .single();
+            
+            setProfileComplete(!!(profile && profile.full_name && profile.phone));
+        } else {
+            // If refresh fails or returns null, clear everything.
+            setSession(null);
+            setProfileComplete(false);
+        }
+
+        setLoading(false);
     };
 
-    // 1. Initial check when the app loads
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      if (session) {
-        checkProfile(session); // Check profile if a session exists
-      }
-      setLoading(false);
-    });
+    // Run the robust initialization on first app load.
+    initializeSession();
 
-    // 2. Listen for auth changes (login/logout)
+    // The onAuthStateChange listener is still important for real-time
+    // events like signing in or signing out AFTER the app has loaded.
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      if (session) {
-        // When a user logs IN, re-check their profile completeness.
-        setLoading(true); // Show a brief loading indicator
-        checkProfile(session).finally(() => setLoading(false));
-      } else {
-        // When a user logs OUT, reset the state.
-        setProfileComplete(false);
-      }
+        // When auth state changes, we can trust the session object it provides.
+        // Re-run the profile check with the new session.
+        if (session) {
+            setSession(session);
+            const checkProfile = async () => {
+                const { data: profile } = await supabase
+                    .from('app_subscribers')
+                    .select('full_name, phone')
+                    .eq('id', session.user.id)
+                    .single();
+                setProfileComplete(!!(profile && profile.full_name && profile.phone));
+            };
+            checkProfile();
+        } else {
+            setSession(null);
+            setProfileComplete(false);
+        }
     });
 
     return () => subscription.unsubscribe();
   }, []);
-  // --- END OF CORRECTION ---
+  // --- END OF FINAL LOGIC ---
 
   if (loading) {
     return <SplashScreen />;
@@ -97,26 +111,25 @@ export default function App() {
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'none' }}>
         {session && session.user ? (
             profileComplete ? (
-                // USER IS LOGGED IN AND PROFILE IS COMPLETE
+                // STATE 1: Logged In & Profile Complete -> Show Main App
                 <>
                     <Stack.Screen name="Home">
                       {(props) => <HomeScreen {...props} session={session} />}
                     </Stack.Screen>
                     <Stack.Screen name="InvestmentDetail" component={InvestmentDetailScreen}/>
-                     <Stack.Screen name="SchemeApplication" component={SchemeApplicationScreen} />
+                    <Stack.Screen name="SchemeApplication" component={SchemeApplicationScreen} />
                     <Stack.Screen name="AuctionRoom" component={AuctionRoomScreen} /> 
                     <Stack.Screen name="AuctionWinner" component={AuctionWinnerScreen} /> 
                     <Stack.Screen name="AuctionLoser" component={AuctionLoserScreen} /> 
                 </>
             ) : (
-                // USER IS LOGGED IN BUT PROFILE IS INCOMPLETE
-                // --- CORRECTED RENDER PROP SYNTAX ---
+                // STATE 2: Logged In & Profile Incomplete -> Force Profile Setup
                 <Stack.Screen name="ProfileSetup">
                     {() => <ProfileSetupScreen onComplete={handleProfileComplete} />}
                 </Stack.Screen>
             )
         ) : (
-          // USER IS NOT LOGGED IN
+          // STATE 3: Not Logged In -> Show Auth Flow
           <>
             <Stack.Screen name="SignIn" component={SignInScreen} />
             <Stack.Screen name="SignUp" component={SignUpScreen} />

@@ -126,15 +126,51 @@ export default function SchemeApplicationScreen({ route, navigation }: Props) {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) { Alert.alert("Error", "You must be logged in."); navigation.goBack(); return; }
             
+            // Fetch the user's single profile record
             const { data, error } = await supabase
-                .from('scheme_joining_details')
+                .from('profiles')
                 .select('*')
-                .eq('subscriber_id', user.id)
-                .order('created_at', { ascending: false })
-                .limit(1)
+                .eq('id', user.id)
                 .single();
 
-            if (data) { setFormData(data); }
+            if (error && error.code !== 'PGRST116') { // PGRST116 means no rows found, which is ok
+                console.error("Error fetching profile:", error);
+            }
+            
+            if (data) {
+                // Map the database columns to our form state
+                const mappedData = {
+                    full_name: data.full_name,
+                    phone: data.phone,
+                    dob: data.dob,
+                    gender: data.gender,
+                    pan_number: data.pan_number,
+                    aadhaar_number: data.aadhaar_number,
+                    permanent_address_line1: data.perm_address_line1,
+                    permanent_address_line2: data.perm_address_line2,
+                    permanent_city: data.perm_city,
+                    permanent_state: data.perm_state,
+                    permanent_pincode: data.perm_pincode,
+                    present_address_line1: data.pres_address_line1,
+                    present_address_line2: data.pres_address_line2,
+                    present_city: data.pres_city,
+                    present_state: data.pres_state,
+                    present_pincode: data.pres_pincode,
+                    employment_status: data.employment_status,
+                    monthly_income: data.monthly_income,
+                    employer_name: data.employer_name,
+                    bank_name: data.bank_name,
+                    account_number: data.account_number,
+                    ifsc_code: data.ifsc_code,
+                    account_type: data.account_type,
+                    // Nominee and guardian fields...
+                };
+                setFormData(mappedData);
+                
+                if (data.perm_address_line1 && data.perm_address_line1 === data.pres_address_line1) {
+                    setSameAsPermanent(true);
+                }
+            }
             setLoading(false);
         };
         fetchExistingDetails();
@@ -148,6 +184,10 @@ export default function SchemeApplicationScreen({ route, navigation }: Props) {
     };
     
     const handleSubmit = async () => {
+        if (!formData.full_name || !formData.phone) {
+            Alert.alert("Missing Information", "Please fill in your Full Name and Phone Number to continue.");
+            return;
+        }
         setIsSubmitting(true);
         try {
             const { data: { user } } = await supabase.auth.getUser();
@@ -202,7 +242,7 @@ export default function SchemeApplicationScreen({ route, navigation }: Props) {
                 account_number: formData.account_number,
                 ifsc_code: formData.ifsc_code,
                 account_type: formData.account_type,
-                verification_status: 'SUBMITTED' // Update their status
+                verification_status: 'SUBMITTED'
             };
 
             const { error: profileError } = await supabase
@@ -219,14 +259,42 @@ export default function SchemeApplicationScreen({ route, navigation }: Props) {
                     subscriber_id: user.id, 
                     scheme_id: schemeId, 
                     status: 'PENDING' 
-                });
+                })
+                .select() // Ask Supabase to return the newly created row
+                .single();
             
             if (requestError && requestError.code !== '23505') { 
                 throw requestError; 
             }
 
+             if (showNomineeSection && formData.nominee_name) {
+                const nomineeData = {
+                    // Note: We don't have an enrollment_id yet. This will be null.
+                    // The owner's app should update this field upon acceptance.
+                    // enrollment_id: null,
+                    name: formData.nominee_name,
+                    relationship: formData.nominee_relationship,
+                    dob: formData.nominee_dob,
+                    gender: formData.nominee_gender,
+                    phone: formData.nominee_phone,
+                    email: formData.nominee_email,
+                    aadhaar_number: formData.nominee_aadhaar,
+                    pan_number: formData.nominee_pan,
+                    address: formData.nominee_address,
+                    is_minor: formData.nominee_is_minor,
+                    guardian_name: formData.nominee_is_minor ? formData.guardian_name : null,
+                    guardian_relationship: formData.nominee_is_minor ? formData.guardian_relationship : null,
+                };
+                
+                const { error: nomineeError } = await supabase
+                    .from('scheme_nominees')
+                    .insert(nomineeData);
+
+                if (nomineeError) throw nomineeError;
+            }
+
             // --- 4. SUCCESS ---
-            Alert.alert("Success", "Your application has been sent!");
+            Alert.alert("Success", "Your application has been sent! Track its status in the Applications section.");
             navigation.pop(2);
 
         } catch (error: any) {

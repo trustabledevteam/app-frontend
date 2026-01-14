@@ -39,10 +39,10 @@ const Dashboard = ({ username, onOpenDrawer, onNavigateToApplications }: { usern
 
             // Fetch the count of approved scheme requests for the current user
             const { count, error } = await supabase
-                .from('scheme_requests')
+                .from('scheme_join_requests')
                 .select('*', { count: 'exact', head: true }) // `head: true` makes it faster
                 .eq('subscriber_id', user.id)
-                .eq('status', 'APPROVED');
+                .eq('status', 'ACCEPTED');
             
             if (error) {
                 console.error("Error fetching investment count:", error);

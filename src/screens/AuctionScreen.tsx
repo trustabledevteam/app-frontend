@@ -99,7 +99,7 @@ export default function AuctionScreen() {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) { setLoading(false); return; }
 
-        const { data: approvedRequests, error: requestError } = await supabase.from('scheme_requests').select('scheme_id').eq('subscriber_id', user.id).eq('status', 'APPROVED');
+        const { data: approvedRequests, error: requestError } = await supabase.from('scheme_join_requests').select('scheme_id').eq('subscriber_id', user.id).eq('status', 'ACCEPTED');
         if (requestError || !approvedRequests || approvedRequests.length === 0) { setLoading(false); return; }
 
         const schemeIds = approvedRequests.map(req => req.scheme_id);

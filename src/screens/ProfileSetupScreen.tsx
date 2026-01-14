@@ -3,7 +3,6 @@ import { View, Text, StyleSheet, TextInput, TouchableOpacity, Alert, ActivityInd
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 
-// This component will receive a function to call on successful submission
 type ProfileSetupScreenProps = {
   onComplete: () => void;
 };
@@ -27,25 +26,21 @@ export default function ProfileSetupScreen({ onComplete }: ProfileSetupScreenPro
 
     setLoading(true);
     try {
-      const res = await supabase.auth.getUser();
-      // be defensive: some clients may return { data: null }
-      const user = res?.data?.user ?? null;
+      const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('User not found. Please sign in again.');
 
-      // 2. Upsert into `profiles` table (SQL trigger expects profiles)
-      const { data, error } = await supabase
-        .from('profiles')
-        .upsert({ id: user.id, full_name: name.trim(), phone: phone }, { onConflict: 'id' });
+      // --- THIS IS THE CORRECTED DATABASE OPERATION ---
+      // Use `update` and `.eq` to target the specific user's row.
+      const { error } = await supabase
+        .from('app_subscribers')
+        .update({ full_name: name.trim(), phone: phone })
+        .eq('id', user.id); // Specify which row to update
 
       if (error) throw error;
+      // --- END OF CORRECTION ---
 
-      // 3. Call the onComplete callback to notify App.tsx (guarded)
-      try {
-        onComplete && onComplete();
-      } catch (err) {
-        // non-fatal: log and continue
-        // eslint-disable-next-line no-console
-        console.warn('onComplete callback threw:', err);
+      if (onComplete) {
+        onComplete();
       }
 
     } catch (err: any) {
@@ -90,6 +85,7 @@ export default function ProfileSetupScreen({ onComplete }: ProfileSetupScreenPro
   );
 }
 
+// ... (Styles are unchanged)
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#0EA5E9' },
   container: { flex: 1, justifyContent: 'center', padding: 24 },
@@ -98,13 +94,13 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, fontWeight: '500', color: 'white', marginBottom: 8 },
   input: { 
     height: 52, 
-    backgroundColor: 'rgba(255, 255, 255, 0.2)', // Kept the same for consistency
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
     borderRadius: 8, 
     paddingHorizontal: 16, 
     color: 'white', 
     fontSize: 16, 
     marginBottom: 24,
-    borderWidth: 1, // Add a subtle border
+    borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.5)', 
   },
   button: { backgroundColor: 'white', paddingVertical: 16, borderRadius: 8, alignItems: 'center', marginTop: 'auto' },
