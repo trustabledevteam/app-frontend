@@ -50,7 +50,7 @@ export default function ApplicationsScreen() {
         // ... fetch logic is unchanged ...
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) { setLoading(false); return; }
-        const { data, error } = await supabase.from('scheme_requests').select(`*, schemes ( name, chit_value, duration_months )`).eq('subscriber_id', user.id);
+        const { data, error } = await supabase.from('scheme_join_requests').select(`*, schemes ( name, chit_value, duration_months )`).eq('subscriber_id', user.id);
         if (error) { console.error('Error fetching applications:', error); }
         else { setApplications(data || []); }
         setLoading(false);
