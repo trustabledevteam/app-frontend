@@ -9,6 +9,7 @@ import {
   FlatList,
   ActivityIndicator,
 } from 'react-native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import FilterModal, { SchemeFilters } from '../components/FilterModal';
 import SchemeDetailScreen from '../components/SchemeDetailScreen';
@@ -46,6 +47,11 @@ export default function SearchSchemesScreen() {
   // --- NEW STATE TO MANAGE THE SELECTED SCHEME ---
   const [selectedScheme, setSelectedScheme] = useState<any | null>(null);
 
+  // --- NEW STATE TO STORE USER'S SCHEMES ---
+  const [userSchemeIds, setUserSchemeIds] = useState<Set<string>>(new Set());
+
+  const navigation = useNavigation<any>();
+
   const debouncedSearchQuery = useDebounce(searchQuery, 500);
 
   const fetchSchemes = useCallback(async () => {
@@ -65,22 +71,74 @@ export default function SearchSchemesScreen() {
 
   useEffect(() => { fetchSchemes(); }, [fetchSchemes]);
 
+  // --- NEW HOOK TO FETCH USER'S SCHEMES ---
+  useFocusEffect(
+    useCallback(() => {
+      let mounted = true;
+      const fetchUserEngagements = async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+
+        const { data: enrollments, error: enrollError } = await supabase
+          .from('scheme_enrollments')
+          .select('scheme_id')
+          .eq('subscriber_id', user.id);
+
+        const { data: requests, error: reqError } = await supabase
+          .from('scheme_join_requests')
+          .select('scheme_id')
+          .eq('subscriber_id', user.id)
+          .in('status', ['PENDING', 'ACCEPTED']);
+
+        if (enrollError || reqError) {
+          console.error('Error fetching user engagements:', enrollError || reqError);
+          return;
+        }
+
+        const schemeIdSet = new Set<string>();
+        enrollments?.forEach((e: any) => schemeIdSet.add(e.scheme_id));
+        requests?.forEach((r: any) => schemeIdSet.add(r.scheme_id));
+
+        if (mounted) setUserSchemeIds(schemeIdSet);
+      };
+
+      fetchUserEngagements();
+      return () => { mounted = false; };
+    }, [])
+  );
+
   const handleApplyFilters = (newFilters: SchemeFilters) => {
     setFilters(newFilters);
   };
 
-  // --- UPDATED RENDER ITEM TO BE PRESSABLE ---
-  const renderSchemeItem = ({ item }: { item: any }) => (
-    <TouchableOpacity style={styles.schemeCard} onPress={() => setSelectedScheme(item)}>
-      <View style={styles.schemeInfo}>
-        <Text style={styles.schemeName}>{item.name}</Text>
-        <Text style={styles.schemeValue}>
-          {`${formatCurrency(item.chit_value)} - ${item.duration_months} months`}
-        </Text>
-      </View>
-      <Image source={require('../../assets/royal_chit.png')} style={styles.schemeLogo} />
-    </TouchableOpacity>
-  );
+  // --- UPDATED RENDER ITEM TO SHOW ENGAGEMENT STATE ---
+  const renderSchemeItem = ({ item }: { item: any }) => {
+    const isEngaged = userSchemeIds.has(item.id);
+
+    return (
+      <TouchableOpacity 
+        style={[styles.schemeCard, isEngaged && { backgroundColor: '#E2E8F0' }]}
+        onPress={() => {
+          if (!isEngaged) {
+            navigation.navigate('SchemeApplication', { schemeId: item.id });
+          }
+        }}
+        disabled={isEngaged}
+      >
+        <View style={styles.schemeInfo}>
+          <Text style={styles.schemeName}>{item.name}</Text>
+          <Text style={styles.schemeValue}>
+            {`${formatCurrency(item.chit_value)} - ${item.duration_months} months`}
+          </Text>
+        </View>
+        {isEngaged ? (
+          <Text style={{ color: '#475569', fontWeight: 'bold' }}>Joined</Text>
+        ) : (
+          <Image source={require('../../assets/royal_chit.png')} style={styles.schemeLogo} />
+        )}
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <View style={styles.container}>
