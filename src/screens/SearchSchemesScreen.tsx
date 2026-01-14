@@ -60,7 +60,7 @@ export default function SearchSchemesScreen() {
 
     if (debouncedSearchQuery) { query = query.ilike('name', `%${debouncedSearchQuery}%`); }
     if (filters.chitValue) { query = query.eq('chit_value', Number(filters.chitValue)); }
-    if (filters.duration) { query = query.eq('duration_months', filters.duration); }
+    if (filters.duration) { query = query.eq('duration', filters.duration); }
     
     const { data, error } = await query.limit(20);
 
@@ -111,34 +111,18 @@ export default function SearchSchemesScreen() {
     setFilters(newFilters);
   };
 
-  // --- UPDATED RENDER ITEM TO SHOW ENGAGEMENT STATE ---
-  const renderSchemeItem = ({ item }: { item: any }) => {
-    const isEngaged = userSchemeIds.has(item.id);
-
-    return (
-      <TouchableOpacity 
-        style={[styles.schemeCard, isEngaged && { backgroundColor: '#E2E8F0' }]}
-        onPress={() => {
-          if (!isEngaged) {
-            navigation.navigate('SchemeApplication', { schemeId: item.id });
-          }
-        }}
-        disabled={isEngaged}
-      >
-        <View style={styles.schemeInfo}>
-          <Text style={styles.schemeName}>{item.name}</Text>
-          <Text style={styles.schemeValue}>
-            {`${formatCurrency(item.chit_value)} - ${item.duration_months} months`}
-          </Text>
-        </View>
-        {isEngaged ? (
-          <Text style={{ color: '#475569', fontWeight: 'bold' }}>Joined</Text>
-        ) : (
-          <Image source={require('../../assets/royal_chit.png')} style={styles.schemeLogo} />
-        )}
-      </TouchableOpacity>
-    );
-  };
+  // --- UPDATED RENDER ITEM TO BE PRESSABLE ---
+  const renderSchemeItem = ({ item }: { item: any }) => (
+    <TouchableOpacity style={styles.schemeCard} onPress={() => setSelectedScheme(item)}>
+      <View style={styles.schemeInfo}>
+        <Text style={styles.schemeName}>{item.name}</Text>
+        <Text style={styles.schemeValue}>
+          {`${formatCurrency(item.chit_value)} - ${item.duration} months`}
+        </Text>
+      </View>
+      <Image source={require('../../assets/royal_chit.png')} style={styles.schemeLogo} />
+    </TouchableOpacity>
+  );
 
   return (
     <View style={styles.container}>
