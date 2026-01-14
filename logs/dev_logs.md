@@ -199,3 +199,29 @@ Milestone 27: Consolidated Security Policies (RLS)
 Action: A final, consolidated SQL script was created and executed to apply Row Level Security policies to every custom table in the database.
 Outcome: The application is now fully secured at the database level. Each policy is carefully scoped to the current user's ID (auth.uid()) or their approved scheme memberships, ensuring that users can only create, view, or update their own data and cannot access the sensitive information of other users. This completes the security foundation for the subscriber app.
 If an auction is over, the button now correctly displays "Auction Ended" and is disabled.
+
+
+Model
+Of course. The recent work has been a crucial phase of refactoring, bug-fixing, and harmonizing the database with your teammate's work. Capturing this in the dev log is essential.
+Here is the complete development log entry summarizing all the progress since the last checkpoint.
+Phase 9: Database Consolidation & Final Onboarding Polish
+Date: 2026-01-13
+This phase focused on a critical backend refactor to consolidate duplicated database tables and align the subscriber app's data model with the existing owner's web app. It also involved fixing several resulting bugs related to data integrity and security policies.
+Milestone 28: Data Model Consolidation
+Problem Identification: Discovered that two separate tables were being used for the same purpose: scheme_requests (in the subscriber app) and scheme_join_requests (in the owner's app). A similar duplication existed between scheme_joining_details and profiles. This created data silos and was unsustainable.
+Strategy: A consolidation plan was executed to adopt the existing tables (profiles and scheme_join_requests) as the single source of truth for both applications.
+Execution:
+The SchemeApplicationScreen.tsx was completely refactored. Its logic was updated to fetch pre-fill data from the profiles table and, upon submission, update the user's single profiles record.
+The handleSubmit function was then modified to create a new entry in the centralized scheme_join_requests table.
+All other screens that depended on application status (ApplicationsScreen, InvestmentsScreen, AuctionScreen) were updated to query scheme_join_requests instead of the old scheme_requests table, using the correct status values (PENDING, ACCEPTED).
+Milestone 29: Database Cleanup and RLS Refactoring
+Dependency Error Resolution: Encountered a database error when attempting to DROP the old scheme_requests table. The error correctly identified that RLS policies on auction_bids and auction_winners still depended on it.
+Safe Cleanup Procedure:
+The dependent RLS policies were safely dropped and immediately recreated with identical logic pointing to the new scheme_join_requests table.
+With all dependencies removed, the redundant scheme_requests and scheme_joining_details tables were successfully and safely dropped from the database.
+RLS Conflict Resolution: Diagnosed and fixed a critical 403 Forbidden error that was preventing profile updates. The root cause was a conflict between multiple, overlapping RLS policies on the profiles table. The solution involved scripting a "clean slate" fix: dropping all existing policies on the table and applying a single, definitive set for SELECT and UPDATE, scoped correctly to auth.uid() = id.
+Advanced RLS for Owners: The SELECT policy on the profiles table was upgraded to be role-aware. It now allows users to view their own profile OR allows users with the 'OWNER' role to view the profiles of subscribers who have applied to one of their schemes, enabling the owner's review process.
+Milestone 30: Bug Fixing and Final Polish
+Stale Session Fix: Resolved a critical bug where restarting the development server would cause the app to show the wrong screen due to a stale session token in local storage. The solution involved replacing the initial getSession() call in App.tsx with the more robust refreshSession(), which forces a network validation of the token on app startup.
+Form Validation: Addressed a NOT-NULL constraint crash by implementing frontend validation in SchemeApplicationScreen.tsx. The handleSubmit function now checks for required fields (like full_name and phone) before attempting to send data to the database.
+Auto-fill Correction: Fixed a bug where the "Same as Permanent Address" checkbox state was not being correctly initialized when the form was pre-filled with existing data. The useEffect hook was updated to check for address equality after fetching and setting the form data.

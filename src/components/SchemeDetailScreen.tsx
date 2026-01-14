@@ -38,12 +38,37 @@ export default function SchemeDetailScreen({ visible, onClose, scheme }: SchemeD
         
         if (subscriber?.kyc_status !== 'VERIFIED') {
             Alert.alert("KYC Verification Required", "Please complete your KYC process before joining a scheme.");
-        } else {
-            // --- 3. THIS IS THE KEY CHANGE ---
-            // Navigate to the application form instead of inserting the request directly
-            onClose(); // Close the current modal first
-            navigation.navigate('SchemeApplication', { schemeId: scheme.id });
+        } 
+
+        // --- 2. NEW Second Check: Check if already a member ---
+        const { data: existingRequest, error: requestError } = await supabase
+            .from('scheme_join_requests')
+            .select('status')
+            .eq('subscriber_id', user.id)
+            .eq('scheme_id', scheme.id)
+            .single(); // Use .single() to get one record or null
+
+        if (requestError && requestError.code !== 'PGRST116') { // Ignore 'PGRST116' (no rows found)
+            throw requestError;
         }
+
+        if (existingRequest?.status === 'ACCEPTED') {
+            Alert.alert("Already a Member", "You have already joined this chit scheme.");
+            setLoading(false);
+            return;
+        }
+        
+        if (existingRequest?.status === 'PENDING') {
+            Alert.alert("Request Pending", "You have already sent a request to join this scheme. Please check the Applications section for its status.");
+            setLoading(false);
+            return;
+        }
+        // --- END OF NEW CHECK ---
+        // --- 3. If all checks pass, navigate to the application form ---
+        onClose(); // Close the current modal first
+
+        navigation.navigate('SchemeApplication', { schemeId: scheme.id });
+        
     } catch (error: any) {
         Alert.alert("Error", error.message || "An unexpected error occurred.");
     } finally {
