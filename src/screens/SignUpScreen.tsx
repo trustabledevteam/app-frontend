@@ -51,6 +51,7 @@ export default function SignUpScreen({ navigation }: SignUpScreenProps) {
       options: {
         data: {
           username: username,
+          signup_context: 'SUBSCRIBER_APP' 
         },
       },
     });

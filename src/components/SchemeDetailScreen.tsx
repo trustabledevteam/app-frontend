@@ -29,15 +29,17 @@ export default function SchemeDetailScreen({ visible, onClose, scheme }: SchemeD
         if (!user) throw new Error("User not found.");
 
         const { data: subscriber, error: kycError } = await supabase
-            .from('app_subscribers')
-            .select('kyc_status')
+            .from('profiles')
+            .select('verification_status')
             .eq('id', user.id)
             .single();
 
         if (kycError) throw kycError;
         
-        if (subscriber?.kyc_status !== 'VERIFIED') {
+        if (subscriber?.verification_status !== 'APPROVED') {
             Alert.alert("KYC Verification Required", "Please complete your KYC process before joining a scheme.");
+            setLoading(false);
+            return;
         } 
 
         // --- 2. NEW Second Check: Check if already a member ---
@@ -66,7 +68,6 @@ export default function SchemeDetailScreen({ visible, onClose, scheme }: SchemeD
         // --- END OF NEW CHECK ---
         // --- 3. If all checks pass, navigate to the application form ---
         onClose(); // Close the current modal first
-
         navigation.navigate('SchemeApplication', { schemeId: scheme.id });
         
     } catch (error: any) {

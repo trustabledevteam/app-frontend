@@ -260,8 +260,6 @@ export default function SchemeApplicationScreen({ route, navigation }: Props) {
                     scheme_id: schemeId, 
                     status: 'PENDING' 
                 })
-                .select() // Ask Supabase to return the newly created row
-                .single();
             
             if (requestError && requestError.code !== '23505') { 
                 throw requestError; 

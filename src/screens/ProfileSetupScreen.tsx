@@ -32,7 +32,7 @@ export default function ProfileSetupScreen({ onComplete }: ProfileSetupScreenPro
       // --- THIS IS THE CORRECTED DATABASE OPERATION ---
       // Use `update` and `.eq` to target the specific user's row.
       const { error } = await supabase
-        .from('app_subscribers')
+        .from('profiles')
         .update({ full_name: name.trim(), phone: phone })
         .eq('id', user.id); // Specify which row to update
 

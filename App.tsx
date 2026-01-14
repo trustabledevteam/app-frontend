@@ -57,7 +57,7 @@ export default function App() {
         if (refreshedSession) {
             setSession(refreshedSession);
             const { data: profile } = await supabase
-                .from('app_subscribers')
+                .from('profiles')
                 .select('full_name, phone')
                 .eq('id', refreshedSession.user.id)
                 .single();
@@ -84,7 +84,7 @@ export default function App() {
             setSession(session);
             const checkProfile = async () => {
                 const { data: profile } = await supabase
-                    .from('app_subscribers')
+                    .from('profiles')
                     .select('full_name, phone')
                     .eq('id', session.user.id)
                     .single();
