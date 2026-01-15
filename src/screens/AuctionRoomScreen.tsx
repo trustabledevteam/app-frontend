@@ -17,27 +17,28 @@ const formatTime = (totalSeconds: number) => {
 
 const BidItem = ({ item, isMine }: { item: any, isMine: boolean }) => (
     <View style={[styles.bidItem, isMine ? styles.myBid : styles.theirBid]}>
-        <Text style={[styles.bidUser, isMine && { color: 'white' }]}>TKT ID - {item.ticket_id || '01'}</Text>
+        <Text style={[styles.bidUser, isMine && { color: 'white' }]}>TKT ID - {item.enrollment?.ticket_number || '...'}</Text>
         <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'}}>
-            <Text style={[styles.bidAmount, isMine && { color: 'white' }]}>{formatCurrency(item.bid_amount)}</Text>
+            <Text style={[styles.bidAmount, isMine && { color: 'white' }]}>{formatCurrency(item.amount)}</Text>
             <Text style={[styles.bidTime, isMine && { color: '#E0F2FE' }]}>{new Date(item.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</Text>
         </View>
     </View>
 );
 
 export default function AuctionRoomScreen({ route, navigation }: Props) {
-    const { scheme } = route.params;
+    const { auction } = route.params;
+    const scheme = auction.schemes;
     
     const [bids, setBids] = useState<any[]>([]);
     const [bidAmount, setBidAmount] = useState('');
     const [highestBid, setHighestBid] = useState<number | null>(null);
     const [currentUser, setCurrentUser] = useState<Session['user'] | null>(null);
+    const [myEnrollment, setMyEnrollment] = useState<any>(null);
+    const [highestBidder, setHighestBidder] = useState<any | null>(null);
     const flatListRef = useRef<FlatList>(null);
 
     const calculateTimeRemaining = () => {
-        const auctionStartTime = new Date(scheme.next_auction);
-        const [hours, minutes] = scheme.auction_starttime.split(':');
-        auctionStartTime.setHours(Number(hours), Number(minutes), 0, 0);
+        const auctionStartTime = new Date(auction.auction_date);
         const auctionEndTime = new Date(auctionStartTime.getTime() + (scheme.auction_duration || 20) * 60000);
         const now = new Date();
         const diffInSeconds = Math.floor((auctionEndTime.getTime() - now.getTime()) / 1000);
@@ -49,92 +50,108 @@ export default function AuctionRoomScreen({ route, navigation }: Props) {
     const minBid = (scheme.discount_min / 100) * scheme.chit_value;
     const maxBid = (scheme.discount_max / 100) * scheme.chit_value;
 
-    const determineWinner = async () => {
-        // --- UPDATED WINNER/LOSER LOGIC ---
-        const { data: winnerData, error } = await supabase.rpc('finalize_auction', { p_scheme_id: scheme.id });
-    
-        if (error) { Alert.alert("Error", "Could not determine the winner."); navigation.goBack(); return; }
-        if (!winnerData || winnerData.length === 0) { Alert.alert("Auction Ended", "No bids were placed."); navigation.goBack(); return; }
-    
-        const winner = winnerData[0];
-
-        // Calculate next auction date
-        const nextAuctionDate = new Date(scheme.next_auction);
-        nextAuctionDate.setMonth(nextAuctionDate.getMonth() + 1);
-        const formattedNextDate = nextAuctionDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
-    
-        if (winner.winner_id === currentUser?.id) {
-            navigation.replace('AuctionWinner', { winningAmount: winner.winning_amount });
-        } else {
-            navigation.replace('AuctionLoser', {
-                winnerTicketId: winner.ticket_id,
-                winningAmount: winner.winning_amount,
-                nextAuctionDate: formattedNextDate
-            });
-        }
+    const onAuctionEnd = () => {
+        Alert.alert("Auction Ended", "The auction has concluded. The winner will be announced shortly.");
+        navigation.goBack();
     };
     
-    // Countdown Timer
     useEffect(() => {
         if (timeRemaining <= 0) {
-            determineWinner();
+            onAuctionEnd();
             return;
         }
         const timerId = setInterval(() => { setTimeRemaining(p => p > 0 ? p - 1 : 0); }, 1000);
         return () => clearInterval(timerId);
     }, [timeRemaining]);
 
-    // --- THIS useEffect WAS MISSING IN YOUR CODE ---
-    // Fetch initial data and subscribe to real-time updates
     useEffect(() => {
         const setupAuction = async () => {
             const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
             setCurrentUser(user);
 
-            const { data, error } = await supabase.from('auction_bids').select('*').eq('scheme_id', scheme.id).order('created_at', { ascending: true });
-            if (error) { Alert.alert("Error", "Could not fetch existing bids."); }
-            else {
-                setBids(data);
-                if (data.length > 0) {
-                    setHighestBid(Math.max(...data.map(b => b.bid_amount)));
-                }
+            // 1. Fetch this user's enrollment record for this scheme
+            const { data: enrollmentData, error: enrollmentError } = await supabase
+                .from('scheme_enrollments')
+                .select('*')
+                .eq('subscriber_id', user.id)
+                .eq('scheme_id', scheme.id)
+                .single();
+            
+            if (enrollmentError) {
+                Alert.alert("Enrollment Error", "Could not verify your enrollment for this auction.");
+                navigation.goBack();
+                return;
             }
+            setMyEnrollment(enrollmentData);
+
+            // 2. Fetch existing bids for this specific auction, joining with enrollments to get ticket numbers
+            const { data: bidsData, error: bidsError } = await supabase
+                .from('bids')
+                .select('*, enrollment:scheme_enrollments(id, subscriber_id, ticket_number)')
+                .eq('auction_id', auction.id)
+                .order('created_at', { ascending: true });
+            
+            if (bidsError) { Alert.alert("Error", "Could not fetch existing bids."); }
+            else {
+                setBids(bidsData);
+                if (bidsData && bidsData.length > 0) {
+                    const maxBid = Math.max(...bidsData.map(b => b.amount));
+                    setHighestBid(maxBid);
+                    setHighestBidder(bidsData.find(b => b.amount === maxBid));
+    }
+}
         };
 
         setupAuction();
 
-        const channel = supabase.channel(`auction:${scheme.id}`)
-            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'auction_bids', filter: `scheme_id=eq.${scheme.id}` },
-                (payload) => {
+        // 3. Subscribe to the correct 'bids' table
+        const channel = supabase.channel(`auction-room:${auction.id}`)
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bids', filter: `auction_id=eq.${auction.id}` },
+                async (payload) => {
                     const newBid = payload.new;
-                    setBids(currentBids => [...currentBids, newBid]);
-                    setHighestBid(currentHighest => Math.max(currentHighest || 0, newBid.bid_amount));
+                    // When a new bid arrives, fetch its enrollment details to get the ticket number
+                    const { data: enrollment } = await supabase.from('scheme_enrollments').select('id, subscriber_id, ticket_number').eq('id', newBid.enrollment_id).single();
+                    newBid.enrollment = enrollment; // Attach the details to the bid object
                     
-                    // --- REAL-TIME MAX BID CHECK ---
-                    if (newBid.bid_amount === maxBid) {
-                        setTimeRemaining(1); // Force auction to end on the next tick
+                    setBids(currentBids => [...currentBids, newBid]);
+                    setHighestBid(currentHighest => {
+    const newHighest = Math.max(currentHighest || 0, newBid.amount);
+    if (newHighest === newBid.amount) {
+        setHighestBidder(newBid);
+    }
+    return newHighest;
+});
+                    
+                    if (newBid.amount === maxBid) {
+                        setTimeRemaining(1);
                     }
                 }
             )
             .subscribe();
 
-        return () => {
-            supabase.removeChannel(channel);
-        };
-    }, [scheme.id]);
-    // --- END OF MISSING CODE ---
+        return () => { supabase.removeChannel(channel); };
+    }, [auction.id, scheme.id]);
 
     const handlePlaceBid = async () => {
         const amount = parseFloat(bidAmount);
+        if (!myEnrollment) { Alert.alert("Error", "Your enrollment could not be found."); return; }
         if (isNaN(amount) || amount <= 0) { Alert.alert("Invalid Bid", "Please enter a valid amount."); return; }
         if (amount < minBid || amount > maxBid) { Alert.alert("Invalid Amount", `Your bid must be between ${formatCurrency(minBid)} and ${formatCurrency(maxBid)}.`); return; }
         if (highestBid && amount <= highestBid) { Alert.alert("Bid Too Low", "Your bid must be higher than the current highest bid."); return; }
 
         try {
-            const { error } = await supabase.from('auction_bids').insert({ /* ... */ });
+            // 4. Insert into the 'bids' table with the correct enrollment_id
+            const { error } = await supabase.from('bids').insert({
+                auction_id: auction.id,
+                enrollment_id: myEnrollment.id,
+                amount: amount,
+                bid_type: 'ONLINE'
+            });
+
             if (error) throw error;
             setBidAmount('');
-            // NOTE: The real-time check now handles the early finish for all users, not just the bidder.
+
         } catch (error: any) {
             Alert.alert("Error Placing Bid", error.message);
         }
@@ -153,15 +170,15 @@ export default function AuctionRoomScreen({ route, navigation }: Props) {
                     <View style={styles.infoGrid}>
                         <InfoItem icon={require('../../assets/Group 3.png')} label="Group number" value={scheme.chit_id || '-'} />
                         <InfoItem icon={require('../../assets/history.png')} label="Time remaining" value={formatTime(timeRemaining)} />
-                        <InfoItem icon={require('../../assets/bidding.png')} label="TKT - 1" value={`Current highest bid - ${highestBid ? formatCurrency(highestBid) : 'No bids yet'}`} />
+                        <InfoItem icon={require('../../assets/bidding.png')} label={`TKT - ${highestBidder?.enrollment?.ticket_number || '-'}`} value={`Current highest bid - ${highestBid ? formatCurrency(highestBid) : 'No bids yet'}`}/>
                     </View>
                 </View>
                 
                 <FlatList
                     ref={flatListRef}
                     data={bids}
-                    renderItem={({ item }) => <BidItem item={item} isMine={item.subscriber_id === currentUser?.id} />}
-                    keyExtractor={(item, index) => item.id || index.toString()}
+                    renderItem={({ item }) => <BidItem item={item} isMine={item.enrollment?.subscriber_id === currentUser?.id} />}
+                    keyExtractor={(item) => item.id}
                     contentContainerStyle={styles.bidsContainer}
                     onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
                 />

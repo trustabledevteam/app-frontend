@@ -21,7 +21,7 @@ export type RootStackParamList = {
   Home: { session: Session };
   ProfileSetup: undefined; 
   InvestmentDetail: { schemeId: string };
-  AuctionRoom: { scheme: any }; 
+  AuctionRoom: { scheme: any, auction:any }; 
   AuctionWinner: { winningAmount: number };
   AuctionLoser: { winnerTicketId: string, winningAmount: number, nextAuctionDate: string };
   SchemeApplication: { schemeId: string };
