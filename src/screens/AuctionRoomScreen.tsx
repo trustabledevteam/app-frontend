@@ -50,19 +50,45 @@ export default function AuctionRoomScreen({ route, navigation }: Props) {
     const minBid = (scheme.discount_min / 100) * scheme.chit_value;
     const maxBid = (scheme.discount_max / 100) * scheme.chit_value;
 
-    const onAuctionEnd = () => {
-        Alert.alert("Auction Ended", "The auction has concluded. The winner will be announced shortly.");
-        navigation.goBack();
+    // --- THIS IS THE CORRECTED WINNER DETERMINATION LOGIC ---
+    const determineWinner = () => {
+        // Stop the timer interval to prevent multiple triggers
+        if (timerIdRef.current) clearInterval(timerIdRef.current);
+
+        if (!highestBidder) {
+            Alert.alert("Auction Ended", "No bids were placed.", [{ text: 'OK', onPress: () => navigation.goBack() }]);
+            return;
+        }
+    
+        // Calculate the next auction date for the loser screen
+        const nextAuctionDate = new Date(auction.auction_date);
+        nextAuctionDate.setMonth(nextAuctionDate.getMonth() + 1);
+        const formattedNextDate = nextAuctionDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
+    
+        if (highestBidder.enrollment.subscriber_id === currentUser?.id) {
+            navigation.replace('AuctionWinner', { winningAmount: highestBidder.amount });
+        } else {
+            navigation.replace('AuctionLoser', {
+                winnerTicketId: highestBidder.enrollment.ticket_number,
+                winningAmount: highestBidder.amount,
+                nextAuctionDate: formattedNextDate
+            });
+        }
     };
+    
+    const timerIdRef = useRef<NodeJS.Timeout | null>(null);
     
     useEffect(() => {
         if (timeRemaining <= 0) {
-            onAuctionEnd();
+            determineWinner();
             return;
         }
-        const timerId = setInterval(() => { setTimeRemaining(p => p > 0 ? p - 1 : 0); }, 1000);
-        return () => clearInterval(timerId);
+        timerIdRef.current = setInterval(() => { setTimeRemaining(p => p > 0 ? p - 1 : 0); }, 1000);
+        return () => {
+            if (timerIdRef.current) clearInterval(timerIdRef.current);
+        };
     }, [timeRemaining]);
+    // --- END OF CORRECTION ---
 
     useEffect(() => {
         const setupAuction = async () => {
