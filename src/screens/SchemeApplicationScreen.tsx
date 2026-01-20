@@ -126,44 +126,29 @@ export default function SchemeApplicationScreen({ route, navigation }: Props) {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) { Alert.alert("Error", "You must be logged in."); navigation.goBack(); return; }
             
-            // Fetch the user's single profile record
             const { data, error } = await supabase
                 .from('profiles')
                 .select('*')
                 .eq('id', user.id)
                 .single();
 
-            if (error && error.code !== 'PGRST116') { // PGRST116 means no rows found, which is ok
+            if (error && error.code !== 'PGRST116') {
                 console.error("Error fetching profile:", error);
             }
             
             if (data) {
-                // Map the database columns to our form state
+                // We only need to map the fields that exist in the 'profiles' table.
+                // Nominee details will be handled separately.
                 const mappedData = {
-                    full_name: data.full_name,
-                    phone: data.phone,
-                    dob: data.dob,
-                    gender: data.gender,
-                    pan_number: data.pan_number,
-                    aadhaar_number: data.aadhaar_number,
-                    permanent_address_line1: data.perm_address_line1,
-                    permanent_address_line2: data.perm_address_line2,
-                    permanent_city: data.perm_city,
-                    permanent_state: data.perm_state,
-                    permanent_pincode: data.perm_pincode,
-                    present_address_line1: data.pres_address_line1,
-                    present_address_line2: data.pres_address_line2,
-                    present_city: data.pres_city,
-                    present_state: data.pres_state,
-                    present_pincode: data.pres_pincode,
-                    employment_status: data.employment_status,
-                    monthly_income: data.monthly_income,
-                    employer_name: data.employer_name,
-                    bank_name: data.bank_name,
-                    account_number: data.account_number,
-                    ifsc_code: data.ifsc_code,
-                    account_type: data.account_type,
-                    // Nominee and guardian fields...
+                    full_name: data.full_name, phone: data.phone, dob: data.dob,
+                    gender: data.gender, pan_number: data.pan_number, aadhaar_number: data.aadhaar_number,
+                    permanent_address_line1: data.perm_address_line1, permanent_address_line2: data.perm_address_line2,
+                    permanent_city: data.perm_city, permanent_state: data.perm_state, permanent_pincode: data.perm_pincode,
+                    present_address_line1: data.pres_address_line1, present_address_line2: data.pres_address_line2,
+                    present_city: data.pres_city, present_state: data.pres_state, present_pincode: data.pres_pincode,
+                    employment_status: data.employment_status, monthly_income: data.monthly_income,
+                    employer_name: data.employer_name, bank_name: data.bank_name,
+                    account_number: data.account_number, ifsc_code: data.ifsc_code, account_type: data.account_type,
                 };
                 setFormData(mappedData);
                 
@@ -184,7 +169,7 @@ export default function SchemeApplicationScreen({ route, navigation }: Props) {
     };
     
     const handleSubmit = async () => {
-        // --- 1. FRONTEND VALIDATION ---
+        // --- 1. FRONTEND VALIDATION (Unchanged) ---
         if (!formData.full_name || !formData.phone) {
             Alert.alert("Missing Information", "Please fill in your Full Name and Phone Number to continue.");
             return;
@@ -195,82 +180,79 @@ export default function SchemeApplicationScreen({ route, navigation }: Props) {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) throw new Error("User not found.");
 
-            // --- 2. DOCUMENT UPLOAD LOGIC ---
-            const uploadDoc = async (doc: any, docType: string) => {
-                if (!doc) return null; // No new file to upload
-                const fileExt = doc.name.split('.').pop();
-                const fileName = `${docType}-${Date.now()}.${fileExt}`;
-                const filePath = `${user.id}/${schemeId}/${fileName}`;
-                
-                const fileFormData = new FormData();
-                fileFormData.append('file', { uri: doc.uri, name: fileName, type: doc.mimeType } as any);
+            // --- 2. CORRECTED DOCUMENT UPLOAD & RECORDING LOGIC ---
+            const uploadDoc = async (doc: any, docType: 'PAN_CARD' | 'AADHAAR_CARD' | 'BANK_PROOF') => {
+                if (!doc) return; // Skip if no document is selected
 
-                // IMPORTANT: Use the 'joining_documents' bucket we created
-                const { data, error } = await supabase.storage
-                    .from('joining_documents')
-                    .upload(filePath, fileFormData);
+                const fileExt = doc.name.split('.').pop();
+                const fileName = `${docType.toLowerCase()}-${Date.now()}.${fileExt}`;
+                // This is the new, correct folder structure
+                const filePath = `subscribers/ONLINE/${user.id}/${schemeId}/${fileName}`;
                 
-                if (error) throw new Error(`Failed to upload ${docType}: ${error.message}`);
-                return data.path; // Return the path for the database
+                const uploadFormData = new FormData();
+                uploadFormData.append('file', { uri: doc.uri, name: fileName, type: doc.mimeType } as any);
+
+                // Upload to the correct 'documents' bucket
+                const { data: uploadData, error: uploadError } = await supabase.storage
+                    .from('documents')
+                    .upload(filePath, uploadFormData);
+                
+                if (uploadError) throw new Error(`Failed to upload ${docType}: ${uploadError.message}`);
+                
+                // Insert a record into the 'documents' table with the correct columns
+                const { error: dbError } = await supabase.from('documents').insert({
+                    owner_id: user.id,
+                    subscriber_id: user.id,
+                    scheme_id: schemeId,
+                    file_path: uploadData.path,
+                    document_type: docType,
+                    document_name: doc.name,
+                    category: 'KYC',
+                    status: 'SUBMITTED'
+                });
+
+                if (dbError) throw new Error(`Failed to save ${docType} record: ${dbError.message}`);
             };
 
-            const panPath = await uploadDoc(panDoc, 'pan');
-            const aadhaarPath = await uploadDoc(aadhaarDoc, 'aadhaar');
-            const bankPath = await uploadDoc(bankDoc, 'bank');
-
-            // --- 3. PREPARE AND UPDATE THE 'profiles' TABLE ---
+            // Upload all selected documents concurrently
+            await Promise.all([
+                uploadDoc(panDoc, 'PAN_CARD'),
+                uploadDoc(aadhaarDoc, 'AADHAAR_CARD'),
+                uploadDoc(bankDoc, 'BANK_PROOF')
+            ]);
+            
+            // --- 3. UPDATE THE 'profiles' TABLE (No document URLs) ---
             const profileUpdateData = {
-                // Personal & Identity
                 full_name: formData.full_name, phone: formData.phone, dob: formData.dob,
                 gender: formData.gender, pan_number: formData.pan_number, aadhaar_number: formData.aadhaar_number,
-                
-                // Addresses
                 perm_address_line1: formData.permanent_address_line1, perm_address_line2: formData.permanent_address_line2,
                 perm_city: formData.permanent_city, perm_state: formData.permanent_state, perm_pincode: formData.permanent_pincode,
                 pres_address_line1: formData.present_address_line1, pres_address_line2: formData.present_address_line2,
                 pres_city: formData.present_city, pres_state: formData.present_state, pres_pincode: formData.present_pincode,
-                
-                // Employment & Banking
                 employment_status: formData.employment_status, monthly_income: formData.monthly_income,
                 employer_name: formData.employer_name, bank_name: formData.bank_name,
                 account_number: formData.account_number, ifsc_code: formData.ifsc_code,
                 account_type: formData.account_type,
-
-                // Nominee & Guardian
-                nominee_name: formData.nominee_name, nominee_relationship: formData.nominee_relationship,
-                nominee_dob: formData.nominee_dob, nominee_gender: formData.nominee_gender,
-                nominee_phone: formData.nominee_phone, nominee_email: formData.nominee_email,
-                nominee_aadhaar: formData.nominee_aadhaar, nominee_pan: formData.nominee_pan,
-                nominee_address: formData.nominee_address, nominee_is_minor: formData.nominee_is_minor,
-                guardian_name: formData.guardian_name, guardian_relationship: formData.guardian_relationship,
-
-                // Document URLs
-                pan_card_url: panPath || formData.pan_card_url, // Use new path if available, else keep old
-                aadhaar_card_url: aadhaarPath || formData.aadhaar_card_url,
-                bank_proof_url: bankPath || formData.bank_proof_url,
-
-                // Status Update
                 verification_status: 'SUBMITTED'
             };
-
-            const { error: profileError } = await supabase
-                .from('profiles')
-                .update(profileUpdateData)
-                .eq('id', user.id);
-
+            const { error: profileError } = await supabase.from('profiles').update(profileUpdateData).eq('id', user.id);
             if (profileError) throw profileError;
             
-            // --- 4. CREATE THE PENDING REQUEST FOR THE OWNER ---
-            const { error: requestError } = await supabase
-                .from('scheme_join_requests')
-                .insert({ 
-                    subscriber_id: user.id, 
-                    scheme_id: schemeId, 
-                    status: 'PENDING' 
-                });
-            
-            if (requestError && requestError.code !== '23505') { 
-                throw requestError; 
+            // --- 4. CREATE THE JOIN REQUEST AND NOMINEE (Unchanged) ---
+            const { error: requestError } = await supabase.from('scheme_join_requests').insert({ subscriber_id: user.id, scheme_id: schemeId, status: 'PENDING' });
+            if (requestError && requestError.code !== '23505') { throw requestError; }
+
+            if (showNomineeSection && formData.nominee_name) {
+                const nomineeData = {
+                    name: formData.nominee_name, relationship: formData.nominee_relationship, dob: formData.nominee_dob,
+                    gender: formData.nominee_gender, phone: formData.nominee_phone, email: formData.nominee_email,
+                    aadhaar_number: formData.nominee_aadhaar, pan_number: formData.nominee_pan, address: formData.nominee_address,
+                    is_minor: formData.nominee_is_minor,
+                    guardian_name: formData.nominee_is_minor ? formData.guardian_name : null,
+                    guardian_relationship: formData.nominee_is_minor ? formData.guardian_relationship : null,
+                };
+                const { error: nomineeError } = await supabase.from('scheme_nominees').insert(nomineeData);
+                if (nomineeError) throw nomineeError;
             }
 
             // --- 5. SUCCESS ---

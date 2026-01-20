@@ -225,3 +225,31 @@ Milestone 30: Bug Fixing and Final Polish
 Stale Session Fix: Resolved a critical bug where restarting the development server would cause the app to show the wrong screen due to a stale session token in local storage. The solution involved replacing the initial getSession() call in App.tsx with the more robust refreshSession(), which forces a network validation of the token on app startup.
 Form Validation: Addressed a NOT-NULL constraint crash by implementing frontend validation in SchemeApplicationScreen.tsx. The handleSubmit function now checks for required fields (like full_name and phone) before attempting to send data to the database.
 Auto-fill Correction: Fixed a bug where the "Same as Permanent Address" checkbox state was not being correctly initialized when the form was pre-filled with existing data. The useEffect hook was updated to check for address equality after fetching and setting the form data.
+
+Phase 10: Final Consolidation, Bug Squashing, and Feature Completion
+Date: 2026-01-13
+This final, intensive phase focused on resolving deep-seated architectural conflicts between the subscriber app and the owner's web app. The primary goal was to achieve a single, unified database schema and ensure both applications could coexist and interact with the same data correctly and securely.
+Milestone 28: User Experience and Logic Refinements
+Duplicate Application Prevention: Implemented a critical user experience improvement in SchemeDetailScreen.tsx. Before navigating to the application form, the "Join" button logic now queries the scheme_join_requests table to check if the user has an existing 'ACCEPTED' or 'PENDING' request for that scheme, preventing duplicate applications and providing clear feedback to the user.
+Data Synchronization Bug Fixes:
+"Undefined Months" Error: Resolved a UI bug in SearchSchemesScreen.tsx where the duration was showing as "undefined". This was traced to a column name mismatch (duration vs. duration_months) after migrating to the new schemes table. The frontend code was updated to use the correct duration_months property.
+Empty Investments Screen: Fixed a logical error in InvestmentsScreen.tsx where the "My Chits" list was empty. The component was incorrectly querying the scheme_enrollments table. The logic was corrected to fetch data from scheme_join_requests where the status is 'ACCEPTED', which is the true source of information for approved investments.
+Dynamic Tenure Calculation: The InvestmentDetailScreen.tsx was updated to dynamically calculate the scheme's tenure. The formatDateRange helper function was rewritten to calculate the end date based on the start_date and duration_months from the database, as the end_date column was no longer available.
+Milestone 29: Definitive Database Consolidation
+Problem: Identified that the subscriber app and owner's app were using different tables for the same purpose (scheme_joining_details vs. profiles, scheme_requests vs. scheme_join_requests, and joining_documents bucket vs. documents bucket). This was the root cause of numerous data consistency and security issues.
+Architectural Decision: A final decision was made to consolidate all data into the tables and buckets already used by the owner's app (profiles, scheme_join_requests, scheme_nominees, documents bucket) to create a single source of truth.
+Frontend Refactor (SchemeApplicationScreen):
+The entire component was refactored to align with the consolidated schema.
+The useEffect hook for pre-filling data was updated to fetch from the profiles table.
+The handleSubmit function was completely rewritten to perform a multi-step, transactional-like process:
+Upload documents to the correct documents storage bucket with the specified folder structure (subscribers/ONLINE/...).
+Insert a record for each uploaded file into the documents table.
+Update the user's single row in the profiles table with all their personal and KYC information.
+Insert a new record into the scheme_nominees table if nominee details were provided.
+Finally, insert the record into the scheme_join_requests table to notify the owner.
+Milestone 30: Critical RLS and Database Trigger Resolution
+RLS Conflict ("Infinite Recursion"): Diagnosed and fixed a critical database error (Infinite recursion detected in policy for relation "profiles") that was blocking profile updates. The cause was a self-referencing SELECT policy. The solution was to create a SECURITY DEFINER helper function (get_my_role) to safely get the user's role without triggering the policy, thus breaking the loop.
+Role Assignment on Sign-Up: Corrected a major flaw where the new user trigger was assigning the 'SUBSCRIBER' role to users signing up on the owner's app.
+The SignUpScreen.tsx was updated to pass a signup_context: 'SUBSCRIBER_APP' field in the user metadata.
+The handle_new_user SQL trigger was made intelligent, checking for this context to correctly assign either a 'SUBSCRIBER' or 'OWNER' role.
+Final Security Lockdown: A final, consolidated SQL script was created and executed to apply robust, role-aware RLS policies to all tables, including profiles and the documents table/bucket . This ensures owners can see their applicants' details and documents, while subscribers can only see their own, perfecting the security model for both applications.
