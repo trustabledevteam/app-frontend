@@ -29,14 +29,17 @@ const AuctionCard = ({ item }: { item: any }) => {
         const auctionStartTime = new Date(item.auction_date);
         const auctionEndTime = new Date(auctionStartTime.getTime() + (scheme.auction_duration || 20) * 60000);
         const now = new Date();
+        const hasWinner = item.winner_enrollment_id !== null; // Check if a winner is already recorded
 
-        if (now > auctionEndTime) {
+        if (now > auctionEndTime || hasWinner) {
             Alert.alert("Auction Ended", "This auction has already concluded.");
         } else if (now < auctionStartTime) {
             Alert.alert("Auction Not Yet Started", "Please check back at the scheduled time.");
         } else {
-            // Pass the entire scheme object to the auction room
-            navigation.navigate('AuctionRoom', { scheme: scheme });
+            // --- THIS IS THE KEY FIX ---
+            // Pass the entire `item` (the auction object) to the auction room.
+            navigation.navigate('AuctionRoom', { auction: item });
+            // --- END OF FIX ---
         }
     };
 
@@ -81,32 +84,42 @@ export default function AuctionScreen() {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) { setLoading(false); return; }
 
-        // Step 1: Get the IDs of schemes the user is accepted into.
         const { data: approvedRequests, error: requestError } = await supabase.from('scheme_join_requests').select('scheme_id').eq('subscriber_id', user.id).eq('status', 'ACCEPTED');
         if (requestError || !approvedRequests || approvedRequests.length === 0) { setLoading(false); return; }
 
         const schemeIds = approvedRequests.map(req => req.scheme_id);
 
-        // Step 2: Fetch 'UPCOMING' auctions from the 'auctions' table that match those scheme IDs.
-        // Join with the 'schemes' table to get the details needed for display.
+        // Fetch ALL 'UPCOMING' auctions for the user's schemes
         const { data, error } = await supabase
             .from('auctions')
-            .select(`
-                *,
-                schemes ( * )
-            `)
+            .select(`*, schemes ( * )`)
             .in('scheme_id', schemeIds)
-            .eq('status', 'UPCOMING');
+            .eq('status', 'UPCOMING')
+            .order('auction_date', { ascending: true }); // Important: order by date
 
         if (error) { 
             console.error('Error fetching auctions:', error); 
-        } else { 
-            setAuctions(data || []); 
+        } else if (data) { 
+            // --- THIS IS THE NEW DATA PROCESSING LOGIC ---
+            // This logic ensures we only show the single, next upcoming auction for each scheme.
+            const earliestAuctions = new Map<string, any>();
+
+            data.forEach(auction => {
+                // If we haven't seen this scheme yet, it's the earliest one because the data is sorted.
+                if (!earliestAuctions.has(auction.scheme_id)) {
+                    earliestAuctions.set(auction.scheme_id, auction);
+                }
+            });
+
+            const uniqueNextAuctions = Array.from(earliestAuctions.values());
+            setAuctions(uniqueNextAuctions);
+            // --- END OF NEW LOGIC ---
+        } else {
+            setAuctions([]);
         }
         
         setLoading(false);
     }, []);
-    // --- END OF NEW LOGIC ---
 
     useEffect(() => {
         if (isFocused) {
