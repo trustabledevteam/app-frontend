@@ -3,8 +3,9 @@ import { View, Text, StyleSheet, TouchableOpacity, Image, FlatList, TextInput, A
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
-import { supabase } from '../lib/supabase';
-import { Session } from '@supabase/supabase-js';
+import { apiClient } from '../lib/apiClient';
+import { io as socketIO } from 'socket.io-client';
+import { API_BASE } from '../lib/apiClient';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AuctionRoom'>;
 
@@ -27,12 +28,12 @@ const BidItem = ({ item, isMine }: { item: any, isMine: boolean }) => (
 
 export default function AuctionRoomScreen({ route, navigation }: Props) {
     const { auction } = route.params;
-    const scheme = auction.schemes;
-    
+    const scheme = auction.schemes || auction.scheme;
+
     const [bids, setBids] = useState<any[]>([]);
     const [bidAmount, setBidAmount] = useState('');
     const [highestBid, setHighestBid] = useState<number | null>(null);
-    const [currentUser, setCurrentUser] = useState<Session['user'] | null>(null);
+    const [currentUser, setCurrentUser] = useState<any | null>(null);
     const [myEnrollment, setMyEnrollment] = useState<any>(null);
     const [highestBidder, setHighestBidder] = useState<any | null>(null);
     const flatListRef = useRef<FlatList>(null);
@@ -44,9 +45,9 @@ export default function AuctionRoomScreen({ route, navigation }: Props) {
         const diffInSeconds = Math.floor((auctionEndTime.getTime() - now.getTime()) / 1000);
         return diffInSeconds > 0 ? diffInSeconds : 0;
     };
-    
+
     const [timeRemaining, setTimeRemaining] = useState(calculateTimeRemaining());
-    
+
     const minBid = (scheme.discount_min / 100) * scheme.chit_value;
     const maxBid = (scheme.discount_max / 100) * scheme.chit_value;
 
@@ -59,25 +60,25 @@ export default function AuctionRoomScreen({ route, navigation }: Props) {
             Alert.alert("Auction Ended", "No bids were placed.", [{ text: 'OK', onPress: () => navigation.goBack() }]);
             return;
         }
-    
+
         // Calculate the next auction date for the loser screen
         const nextAuctionDate = new Date(auction.auction_date);
         nextAuctionDate.setMonth(nextAuctionDate.getMonth() + 1);
         const formattedNextDate = nextAuctionDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
-    
-        if (highestBidder.enrollment.subscriber_id === currentUser?.id) {
+
+        if (highestBidder.enrollment?.subscriber_id === currentUser?.id) {
             navigation.replace('AuctionWinner', { winningAmount: highestBidder.amount });
         } else {
             navigation.replace('AuctionLoser', {
-                winnerTicketId: highestBidder.enrollment.ticket_number,
+                winnerTicketId: highestBidder.enrollment?.ticket_number,
                 winningAmount: highestBidder.amount,
                 nextAuctionDate: formattedNextDate
             });
         }
     };
-    
+
     const timerIdRef = useRef<NodeJS.Timeout | null>(null);
-    
+
     useEffect(() => {
         if (timeRemaining <= 0) {
             determineWinner();
@@ -92,71 +93,59 @@ export default function AuctionRoomScreen({ route, navigation }: Props) {
 
     useEffect(() => {
         const setupAuction = async () => {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) return;
-            setCurrentUser(user);
+            try {
+                const userData = await apiClient.get('/api/auth/user');
+                if (!userData || !userData.user) return;
+                setCurrentUser(userData.user);
 
-            // 1. Fetch this user's enrollment record for this scheme
-            const { data: enrollmentData, error: enrollmentError } = await supabase
-                .from('scheme_enrollments')
-                .select('*')
-                .eq('subscriber_id', user.id)
-                .eq('scheme_id', scheme.id)
-                .single();
-            
-            if (enrollmentError) {
-                Alert.alert("Enrollment Error", "Could not verify your enrollment for this auction.");
-                navigation.goBack();
-                return;
+                // 1. Fetch this user's enrollment record for this scheme
+                const enrollmentData = await apiClient.get(`/api/enrollments?schemeId=${scheme.id}&subscriberId=${userData.user.id}`);
+                const enrollmentRecord = Array.isArray(enrollmentData) ? enrollmentData[0] : enrollmentData.data ? enrollmentData.data[0] : enrollmentData;
+
+                if (!enrollmentRecord) {
+                    Alert.alert("Enrollment Error", "Could not verify your enrollment for this auction.");
+                    navigation.goBack();
+                    return;
+                }
+                setMyEnrollment(enrollmentRecord);
+
+                // 2. Fetch existing bids for this specific auction
+                const bidsData = await apiClient.get(`/api/bids?auctionId=${auction.id}`);
+                const bidsList = Array.isArray(bidsData) ? bidsData : bidsData.data || [];
+
+                setBids(bidsList);
+                if (bidsList.length > 0) {
+                    const maxBidAmount = Math.max(...bidsList.map((b: any) => b.amount));
+                    setHighestBid(maxBidAmount);
+                    setHighestBidder(bidsList.find((b: any) => b.amount === maxBidAmount));
+                }
+            } catch (error: any) {
+                Alert.alert("Error", error.message || "Could not set up auction room.");
             }
-            setMyEnrollment(enrollmentData);
-
-            // 2. Fetch existing bids for this specific auction, joining with enrollments to get ticket numbers
-            const { data: bidsData, error: bidsError } = await supabase
-                .from('bids')
-                .select('*, enrollment:scheme_enrollments(id, subscriber_id, ticket_number)')
-                .eq('auction_id', auction.id)
-                .order('created_at', { ascending: true });
-            
-            if (bidsError) { Alert.alert("Error", "Could not fetch existing bids."); }
-            else {
-                setBids(bidsData);
-                if (bidsData && bidsData.length > 0) {
-                    const maxBid = Math.max(...bidsData.map(b => b.amount));
-                    setHighestBid(maxBid);
-                    setHighestBidder(bidsData.find(b => b.amount === maxBid));
-    }
-}
         };
 
         setupAuction();
 
-        // 3. Subscribe to the correct 'bids' table
-        const channel = supabase.channel(`auction-room:${auction.id}`)
-            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bids', filter: `auction_id=eq.${auction.id}` },
-                async (payload) => {
-                    const newBid = payload.new;
-                    // When a new bid arrives, fetch its enrollment details to get the ticket number
-                    const { data: enrollment } = await supabase.from('scheme_enrollments').select('id, subscriber_id, ticket_number').eq('id', newBid.enrollment_id).single();
-                    newBid.enrollment = enrollment; // Attach the details to the bid object
-                    
-                    setBids(currentBids => [...currentBids, newBid]);
-                    setHighestBid(currentHighest => {
-    const newHighest = Math.max(currentHighest || 0, newBid.amount);
-    if (newHighest === newBid.amount) {
-        setHighestBidder(newBid);
-    }
-    return newHighest;
-});
-                    
-                    if (newBid.amount === maxBid) {
-                        setTimeRemaining(1);
-                    }
-                }
-            )
-            .subscribe();
+        // 3. Subscribe to real-time bids via Socket.io
+        const socket = socketIO(API_BASE);
+        socket.emit('join_auction', auction.id);
 
-        return () => { supabase.removeChannel(channel); };
+        socket.on('new_bid', (newBid: any) => {
+            setBids(currentBids => [...currentBids, newBid]);
+            setHighestBid(currentHighest => {
+                const newHighest = Math.max(currentHighest || 0, newBid.amount);
+                if (newHighest === newBid.amount) {
+                    setHighestBidder(newBid);
+                }
+                return newHighest;
+            });
+
+            if (newBid.amount === maxBid) {
+                setTimeRemaining(1);
+            }
+        });
+
+        return () => { socket.disconnect(); };
     }, [auction.id, scheme.id]);
 
     const handlePlaceBid = async () => {
@@ -167,17 +156,13 @@ export default function AuctionRoomScreen({ route, navigation }: Props) {
         if (highestBid && amount <= highestBid) { Alert.alert("Bid Too Low", "Your bid must be higher than the current highest bid."); return; }
 
         try {
-            // 4. Insert into the 'bids' table with the correct enrollment_id
-            const { error } = await supabase.from('bids').insert({
+            await apiClient.post('/api/bids', {
                 auction_id: auction.id,
                 enrollment_id: myEnrollment.id,
                 amount: amount,
                 bid_type: 'ONLINE'
             });
-
-            if (error) throw error;
             setBidAmount('');
-
         } catch (error: any) {
             Alert.alert("Error Placing Bid", error.message);
         }
@@ -199,7 +184,7 @@ export default function AuctionRoomScreen({ route, navigation }: Props) {
                         <InfoItem icon={require('../../assets/bidding.png')} label={`TKT - ${highestBidder?.enrollment?.ticket_number || '-'}`} value={`Current highest bid - ${highestBid ? formatCurrency(highestBid) : 'No bids yet'}`}/>
                     </View>
                 </View>
-                
+
                 <FlatList
                     ref={flatListRef}
                     data={bids}

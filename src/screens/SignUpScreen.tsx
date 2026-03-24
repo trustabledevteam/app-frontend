@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { supabase } from '../lib/supabase';
+import { apiClient } from '../lib/apiClient';
 
 // Custom Checkbox Component (no changes needed)
 const CustomCheckbox = ({ value, onValueChange, label }: { value: boolean, onValueChange: (val: boolean) => void, label: string }) => (
@@ -45,24 +45,15 @@ export default function SignUpScreen({ navigation }: SignUpScreenProps) {
     }
 
     setLoading(true);
-    const { error } = await supabase.auth.signUp({
-      email: email,
-      password: password,
-      options: {
-        data: {
-          username: username,
-          signup_context: 'SUBSCRIBER_APP' 
-        },
-      },
-    });
+    try {
+      await apiClient.post('/api/auth/signup', {
+        email,
+        password,
+        username,
+        signup_context: 'SUBSCRIBER_APP',
+      });
 
-    setLoading(false); // Stop loading regardless of outcome
-
-    // --- THIS IS THE CORRECTED LOGIC ---
-    if (error) {
-      Alert.alert('Sign Up Error', error.message);
-    } else {
-      await supabase.auth.signOut();
+      await apiClient.clearTokens();
       Alert.alert(
         'Account Created',
         'Your account has been created successfully. Please sign in to continue.',
@@ -70,8 +61,10 @@ export default function SignUpScreen({ navigation }: SignUpScreenProps) {
             { text: 'OK', onPress: () => navigation.navigate('SignIn') }
         ]
       );
+    } catch (error: any) {
+      Alert.alert('Sign Up Error', error.message);
     }
-    // --- END OF CORRECTION ---
+    setLoading(false);
   }
 
   return (
@@ -83,7 +76,7 @@ export default function SignUpScreen({ navigation }: SignUpScreenProps) {
 
           <Text style={styles.label}>Email address *</Text>
           <TextInput style={styles.input} placeholder="your@email.com" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-          
+
           <Text style={styles.label}>Username</Text>
           <TextInput style={styles.input} placeholder="Username" value={username} onChangeText={setUsername} autoCapitalize="none" />
 

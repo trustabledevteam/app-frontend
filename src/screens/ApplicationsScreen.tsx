@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image, FlatList, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { supabase } from '../lib/supabase';
+import { apiClient } from '../lib/apiClient';
 
 type ApplicationStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
 
@@ -28,8 +28,8 @@ const ApplicationCard = ({ item }: { item: any }) => {
         <View style={styles.card}>
             <Image source={require('../../assets/swirl_chit.png')} style={styles.cardLogo} />
             <View style={styles.cardInfo}>
-                <Text style={styles.cardTitle}>{item.schemes.name}</Text>
-                <Text style={styles.cardValue}>₹{item.schemes.chit_value} / {item.schemes.duration_months} months</Text>
+                <Text style={styles.cardTitle}>{item.schemes?.name || item.scheme?.name || '-'}</Text>
+                <Text style={styles.cardValue}>₹{item.schemes?.chit_value || item.scheme?.chit_value || 0} / {item.schemes?.duration_months || item.scheme?.duration_months || 0} months</Text>
             </View>
             <View style={[styles.statusBadge, { backgroundColor: config.color }]}>
                 <Image source={config.icon} style={styles.statusIcon} />
@@ -47,12 +47,14 @@ export default function ApplicationsScreen() {
 
     const fetchApplications = useCallback(async () => {
         setLoading(true);
-        // ... fetch logic is unchanged ...
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) { setLoading(false); return; }
-        const { data, error } = await supabase.from('scheme_join_requests').select(`*, schemes ( name, chit_value, duration_months )`).eq('subscriber_id', user.id);
-        if (error) { console.error('Error fetching applications:', error); }
-        else { setApplications(data || []); }
+        try {
+            const userData = await apiClient.get('/api/auth/user');
+            if (!userData || !userData.user) { setLoading(false); return; }
+            const data = await apiClient.get(`/api/join-requests/my?subscriberId=${userData.user.id}`);
+            setApplications(Array.isArray(data) ? data : data.data || []);
+        } catch (error) {
+            console.error('Error fetching applications:', error);
+        }
         setLoading(false);
     }, []);
 

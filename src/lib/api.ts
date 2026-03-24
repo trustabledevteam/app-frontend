@@ -1,29 +1,28 @@
-import { supabase } from './supabase';
+import { apiClient } from './apiClient';
 
 export async function joinSchemeRequest(schemeId: string, subscriberId: string) {
-  const { data, error } = await supabase
-    .from('scheme_join_requests')
-    .insert([
-      { scheme_id: schemeId, subscriber_id: subscriberId, status: 'PENDING' },
-    ]);
-
-  if (error) {
-    if (error.code === '23505') {
-      throw new Error('You have already requested to join this scheme.');
+    try {
+        return await apiClient.post('/api/join-requests', {
+            scheme_id: schemeId,
+            subscriber_id: subscriberId,
+            status: 'PENDING'
+        });
+    } catch (error: any) {
+        if (error.message?.includes('already')) {
+            throw new Error('You have already requested to join this scheme.');
+        }
+        throw error;
     }
-    throw error;
-  }
-  return data;
 }
 
 export async function hasRequested(schemeId: string, subscriberId: string) {
-  const { data, error } = await supabase
-    .from('scheme_join_requests')
-    .select('status')
-    .eq('scheme_id', schemeId)
-    .eq('subscriber_id', subscriberId)
-    .maybeSingle();
-
-  if (error) return false;
-  return !!data;
+    try {
+        const data = await apiClient.post('/api/join-requests/check', {
+            scheme_id: schemeId,
+            subscriber_id: subscriberId
+        });
+        return data.hasRequested;
+    } catch {
+        return false;
+    }
 }

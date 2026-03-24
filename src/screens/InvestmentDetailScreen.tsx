@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image, ScrollView, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { supabase } from '../lib/supabase';
+import { apiClient } from '../lib/apiClient';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
 
@@ -31,7 +31,7 @@ const formatDateRange = (start: string, durationMonths: number) => {
     if (!start || !durationMonths) return 'N/A';
 
     const startDate = new Date(start);
-    
+
     // Calculate the end date
     const endDate = new Date(startDate);
     endDate.setMonth(startDate.getMonth() + durationMonths);
@@ -40,7 +40,7 @@ const formatDateRange = (start: string, durationMonths: number) => {
     const options: Intl.DateTimeFormatOptions = { month: 'short', day: '2-digit', year: 'numeric' };
     const startStr = startDate.toLocaleDateString('en-GB', options);
     const endStr = endDate.toLocaleDateString('en-GB', options);
-    
+
     return `${startStr} to\n${endStr}`;
 };
 
@@ -51,43 +51,43 @@ export default function InvestmentDetailScreen({ route, navigation }: Props) {
     const [enrollment, setEnrollment] = useState<any>(null);
     const [loading, setLoading] = useState(true);
 
-    // --- UPDATED useEffect TO FETCH FROM MULTIPLE TABLES ---
+    // --- UPDATED useEffect TO FETCH FROM API ---
     useEffect(() => {
         const fetchDetails = async () => {
             if (!schemeId) return;
 
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) {
-                Alert.alert('Error', 'User not found.');
-                setLoading(false);
-                return;
-            }
+            try {
+                const userData = await apiClient.get('/api/auth/user');
+                if (!userData || !userData.user) {
+                    Alert.alert('Error', 'User not found.');
+                    setLoading(false);
+                    return;
+                }
 
-            // Promise.all allows us to fetch from both tables concurrently for better performance
-            const [schemeResult, enrollmentResult] = await Promise.all([
-                // Fetch 1: Get general scheme details
-                supabase.from('schemes').select('*').eq('id', schemeId).single(),
-                
-                // Fetch 2: Get user-specific enrollment details for this scheme
-                supabase.from('scheme_enrollments')
-                    .select('*')
-                    .eq('subscriber_id', user.id)
-                    .eq('scheme_id', schemeId)
-                    .single()
-            ]);
+                // Fetch scheme details and enrollment concurrently
+                const [schemeData, enrollmentData] = await Promise.all([
+                    apiClient.get(`/api/schemes/${schemeId}`).catch(() => null),
+                    apiClient.get(`/api/enrollments?schemeId=${schemeId}&subscriberId=${userData.user.id}`).catch(() => null),
+                ]);
 
-            if (schemeResult.error) {
-                Alert.alert('Error', 'Could not fetch scheme details.');
-                console.error(schemeResult.error);
-            } else {
-                setScheme(schemeResult.data);
-            }
+                if (schemeData) {
+                    setScheme(schemeData);
+                } else {
+                    Alert.alert('Error', 'Could not fetch scheme details.');
+                }
 
-            if (enrollmentResult.error && enrollmentResult.error.code !== 'PGRST116') {
-                // Ignore "no rows found" error, but log others
-                console.error('Error fetching enrollment:', enrollmentResult.error);
-            } else {
-                setEnrollment(enrollmentResult.data);
+                if (enrollmentData) {
+                    // enrollmentData might be an array or single object
+                    const enrollmentRecord = Array.isArray(enrollmentData)
+                        ? enrollmentData[0]
+                        : enrollmentData.data
+                            ? enrollmentData.data[0]
+                            : enrollmentData;
+                    setEnrollment(enrollmentRecord || null);
+                }
+            } catch (error) {
+                console.error('Error fetching investment details:', error);
+                Alert.alert('Error', 'Could not fetch details.');
             }
 
             setLoading(false);
@@ -187,18 +187,18 @@ const styles = StyleSheet.create({
     safeArea: { flex: 1, backgroundColor: 'white' },
     centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
     container: { padding: 20, paddingTop: 80 }, // Add padding top to account for absolute back button
-    
+
     // --- CORRECTED BACK BUTTON STYLES ---
-    backButton: { 
-        position: 'absolute', 
-        top: 50, 
-        left: 20, 
-        zIndex: 1, 
-        backgroundColor: 'white', 
-        width: 40, 
-        height: 40, 
-        borderRadius: 20, 
-        justifyContent: 'center', 
+    backButton: {
+        position: 'absolute',
+        top: 50,
+        left: 20,
+        zIndex: 1,
+        backgroundColor: 'white',
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        justifyContent: 'center',
         alignItems: 'center',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
@@ -206,11 +206,11 @@ const styles = StyleSheet.create({
         shadowRadius: 4,
         elevation: 5,
     },
-    backIcon: { 
-        width: 24, 
-        height: 24, 
-        transform: [{ rotate: '180deg' }], 
-        //tintColor: '#0EA5E9' 
+    backIcon: {
+        width: 24,
+        height: 24,
+        transform: [{ rotate: '180deg' }],
+        //tintColor: '#0EA5E9'
     },
     // --- END OF CORRECTION ---
 

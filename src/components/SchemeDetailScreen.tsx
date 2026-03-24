@@ -2,8 +2,8 @@ import React, { useState } from 'react'; // <-- Import useState
 import {
   View, Text, StyleSheet, TouchableOpacity, Modal, SafeAreaView, Image, ScrollView, Alert, ActivityIndicator
 } from 'react-native';
-import { supabase } from '../lib/supabase'; // <-- Import supabase
-import { useNavigation } from '@react-navigation/native'; 
+import { apiClient } from '../lib/apiClient';
+import { useNavigation } from '@react-navigation/native';
 
 
 type SchemeDetailScreenProps = {
@@ -18,58 +18,54 @@ const formatDurationRange = (start: string, end: string) => { if (!start || !end
 
 export default function SchemeDetailScreen({ visible, onClose, scheme }: SchemeDetailScreenProps) {
   const [loading, setLoading] = useState(false); // <-- Add loading state
-  const navigation = useNavigation<any>(); 
+  const navigation = useNavigation<any>();
 
   // --- NEW FUNCTION TO HANDLE JOIN REQUEST ---
   const handleJoin = async () => {
     if (!scheme) return;
     setLoading(true);
     try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("User not found.");
+        const userData = await apiClient.get('/api/auth/user');
+        if (!userData || !userData.user) throw new Error("User not found.");
 
-        const { data: subscriber, error: kycError } = await supabase
-            .from('profiles')
-            .select('verification_status')
-            .eq('id', user.id)
-            .single();
+        const subscriber = await apiClient.get(`/api/profiles/${userData.user.id}`);
 
-        if (kycError) throw kycError;
-        
         if (subscriber?.verification_status !== 'APPROVED') {
             Alert.alert("KYC Verification Required", "Please complete your KYC process before joining a scheme.");
             setLoading(false);
             return;
-        } 
-
-        // --- 2. NEW Second Check: Check if already a member ---
-        const { data: existingRequest, error: requestError } = await supabase
-            .from('scheme_join_requests')
-            .select('status')
-            .eq('subscriber_id', user.id)
-            .eq('scheme_id', scheme.id)
-            .single(); // Use .single() to get one record or null
-
-        if (requestError && requestError.code !== 'PGRST116') { // Ignore 'PGRST116' (no rows found)
-            throw requestError;
         }
 
-        if (existingRequest?.status === 'ACCEPTED') {
-            Alert.alert("Already a Member", "You have already joined this chit scheme.");
-            setLoading(false);
-            return;
+        // --- 2. Check if already a member ---
+        try {
+            const existingRequest = await apiClient.post('/api/join-requests/check', {
+                scheme_id: scheme.id,
+                subscriber_id: userData.user.id,
+            });
+
+            if (existingRequest?.status === 'ACCEPTED') {
+                Alert.alert("Already a Member", "You have already joined this chit scheme.");
+                setLoading(false);
+                return;
+            }
+
+            if (existingRequest?.status === 'PENDING') {
+                Alert.alert("Request Pending", "You have already sent a request to join this scheme. Please check the Applications section for its status.");
+                setLoading(false);
+                return;
+            }
+        } catch (checkError: any) {
+            // If the check endpoint returns a 404 or "not found" error, it means no existing request - proceed
+            if (!checkError.message?.includes('not found') && !checkError.message?.includes('404') && !checkError.message?.includes('No join request')) {
+                throw checkError;
+            }
         }
-        
-        if (existingRequest?.status === 'PENDING') {
-            Alert.alert("Request Pending", "You have already sent a request to join this scheme. Please check the Applications section for its status.");
-            setLoading(false);
-            return;
-        }
-        // --- END OF NEW CHECK ---
+        // --- END OF CHECK ---
+
         // --- 3. If all checks pass, navigate to the application form ---
         onClose(); // Close the current modal first
         navigation.navigate('SchemeApplication', { schemeId: scheme.id });
-        
+
     } catch (error: any) {
         Alert.alert("Error", error.message || "An unexpected error occurred.");
     } finally {

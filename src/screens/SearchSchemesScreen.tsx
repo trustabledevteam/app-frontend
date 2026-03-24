@@ -10,7 +10,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { supabase } from '../lib/supabase';
+import { apiClient } from '../lib/apiClient';
 import FilterModal, { SchemeFilters } from '../components/FilterModal';
 import SchemeDetailScreen from '../components/SchemeDetailScreen';
 
@@ -56,16 +56,18 @@ export default function SearchSchemesScreen() {
 
   const fetchSchemes = useCallback(async () => {
     setLoading(true);
-    let query = supabase.from('schemes').select('*');
+    try {
+      const params = new URLSearchParams();
+      if (debouncedSearchQuery) params.append('search', debouncedSearchQuery);
+      if (filters.chitValue) params.append('chitValue', filters.chitValue);
+      if (filters.duration) params.append('duration', filters.duration.toString());
 
-    if (debouncedSearchQuery) { query = query.ilike('name', `%${debouncedSearchQuery}%`); }
-    if (filters.chitValue) { query = query.eq('chit_value', Number(filters.chitValue)); }
-    if (filters.duration) { query = query.eq('duration_months', filters.duration); }
-    
-    const { data, error } = await query.limit(20);
-
-    if (error) { console.error('Error fetching schemes:', error); }
-    else { setResults(data || []); }
+      const queryString = params.toString();
+      const data = await apiClient.get(`/api/schemes${queryString ? '?' + queryString : ''}`);
+      setResults(Array.isArray(data) ? data : data.schemes || data.data || []);
+    } catch (error) {
+      console.error('Error fetching schemes:', error);
+    }
     setLoading(false);
   }, [debouncedSearchQuery, filters]);
 
@@ -76,30 +78,28 @@ export default function SearchSchemesScreen() {
     useCallback(() => {
       let mounted = true;
       const fetchUserEngagements = async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+        try {
+          const userData = await apiClient.get('/api/auth/user');
+          if (!userData || !userData.user) return;
+          const userId = userData.user.id;
 
-        const { data: enrollments, error: enrollError } = await supabase
-          .from('scheme_enrollments')
-          .select('scheme_id')
-          .eq('subscriber_id', user.id);
+          const [enrollments, requests] = await Promise.all([
+            apiClient.get(`/api/enrollments?subscriberId=${userId}`),
+            apiClient.get(`/api/join-requests/my?subscriberId=${userId}`),
+          ]);
 
-        const { data: requests, error: reqError } = await supabase
-          .from('scheme_join_requests')
-          .select('scheme_id')
-          .eq('subscriber_id', user.id)
-          .in('status', ['PENDING', 'ACCEPTED']);
+          const schemeIdSet = new Set<string>();
+          const enrollmentList = Array.isArray(enrollments) ? enrollments : enrollments.data || [];
+          const requestList = Array.isArray(requests) ? requests : requests.data || [];
 
-        if (enrollError || reqError) {
-          console.error('Error fetching user engagements:', enrollError || reqError);
-          return;
+          enrollmentList.forEach((e: any) => schemeIdSet.add(e.scheme_id));
+          requestList.filter((r: any) => r.status === 'PENDING' || r.status === 'ACCEPTED')
+            .forEach((r: any) => schemeIdSet.add(r.scheme_id));
+
+          if (mounted) setUserSchemeIds(schemeIdSet);
+        } catch (error) {
+          console.error('Error fetching user engagements:', error);
         }
-
-        const schemeIdSet = new Set<string>();
-        enrollments?.forEach((e: any) => schemeIdSet.add(e.scheme_id));
-        requests?.forEach((r: any) => schemeIdSet.add(r.scheme_id));
-
-        if (mounted) setUserSchemeIds(schemeIdSet);
       };
 
       fetchUserEngagements();
@@ -127,9 +127,9 @@ export default function SearchSchemesScreen() {
   return (
     <View style={styles.container}>
       {/* RENDER THE MODAL HERE */}
-      <SchemeDetailScreen 
-        visible={selectedScheme !== null} 
-        onClose={() => setSelectedScheme(null)} 
+      <SchemeDetailScreen
+        visible={selectedScheme !== null}
+        onClose={() => setSelectedScheme(null)}
         scheme={selectedScheme}
       />
 

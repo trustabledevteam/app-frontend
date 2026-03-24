@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Session } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabase';
+import { apiClient } from '../lib/apiClient';
 import DrawerMenu from '../components/DrawerMenu';
 import SearchSchemesScreen from './SearchSchemesScreen';
 import ApplicationsScreen from './ApplicationsScreen';
@@ -16,7 +15,7 @@ import { useIsFocused } from '@react-navigation/native';
 type ActiveTab = 'Home' | 'investments' | 'Search' | 'Auction' | 'Alerts' | 'Applications';
 
 type HomeScreenProps = NativeStackScreenProps<RootStackParamList, 'Home'> & {
-  session: Session;
+  session: any;
 };
 
 const TabIcon = ({ source, label, isFocused, onPress }: { source: any; label: string; isFocused?: boolean; onPress: () => void; }) => (
@@ -28,29 +27,20 @@ const TabIcon = ({ source, label, isFocused, onPress }: { source: any; label: st
 
 // --- DASHBOARD COMPONENT IS NOW DYNAMIC ---
 const Dashboard = ({ username, onOpenDrawer, onNavigateToApplications }: { username: string; onOpenDrawer: () => void; onNavigateToApplications: () => void; }) => {
-    
+
     const [investmentCount, setInvestmentCount] = useState<number | null>(null);
     const isFocused = useIsFocused(); // Hook to re-fetch when tab is focused
 
     useEffect(() => {
         const fetchInvestmentCount = async () => {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) return;
-
-            // Fetch the count of approved scheme requests for the current user
-            const { count, error } = await supabase
-                .from('scheme_join_requests')
-                .select('*', { count: 'exact', head: true }) // `head: true` makes it faster
-                .eq('subscriber_id', user.id)
-                .eq('status', 'ACCEPTED');
-            
-            if (error) {
+            try {
+                const data = await apiClient.get('/api/join-requests/count?status=ACCEPTED');
+                setInvestmentCount(data.count ?? 0);
+            } catch (error) {
                 console.error("Error fetching investment count:", error);
-            } else {
-                setInvestmentCount(count ?? 0);
             }
         };
-        
+
         // Fetch data when the dashboard is visible
         if (isFocused) {
             fetchInvestmentCount();
@@ -101,14 +91,18 @@ export default function HomeScreen({ session, navigation }: HomeScreenProps) {
   // ... (The rest of the HomeScreen component is unchanged)
   const [isDrawerVisible, setDrawerVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('Home');
-  const username = session.user?.user_metadata?.username || 'Subscriber';
+  const username = session.user?.user_metadata?.username || session.user?.username || 'Subscriber';
   const isHomeScreenFocused = useIsFocused();
 
   async function handleSignOut() {
-    const { error } = await supabase.auth.signOut();
-    if (error) { Alert.alert('Error signing out', error.message); }
+    try {
+      await apiClient.post('/api/auth/logout');
+    } catch (error) {
+      // Ignore logout API errors
+    }
+    await apiClient.clearTokens();
   }
-  
+
   const renderContent = () => {
       switch (activeTab) {
           case 'Home':
@@ -118,10 +112,10 @@ export default function HomeScreen({ session, navigation }: HomeScreenProps) {
           case 'Applications':
             return <ApplicationsScreen />;
           case 'investments':
-            return <InvestmentsScreen 
-                        navigation={navigation} 
-                        onOpenDrawer={() => setDrawerVisible(true)} 
-                        onNavigateToApplications={() => setActiveTab('Applications')} 
+            return <InvestmentsScreen
+                        navigation={navigation}
+                        onOpenDrawer={() => setDrawerVisible(true)}
+                        onNavigateToApplications={() => setActiveTab('Applications')}
                     />;
           case 'Auction':
             return <AuctionScreen />;

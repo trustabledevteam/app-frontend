@@ -9,7 +9,7 @@ import {
   ActivityIndicator, // Import ActivityIndicator
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { supabase } from '../lib/supabase'; // Import Supabase client
+import { apiClient } from '../lib/apiClient';
 
 type SignInScreenProps = {
   navigation: {
@@ -28,16 +28,18 @@ export default function SignInScreen({ navigation }: SignInScreenProps) {
       return;
     }
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email,
-      password: password,
-    });
+    try {
+      const data = await apiClient.post('/api/auth/login', { email, password });
 
-    if (error) {
+      if (data.session) {
+        await apiClient.saveTokens(data.session.access_token, data.session.refresh_token);
+      }
+      // After saving tokens, the app will need to re-check auth state.
+      // A simple approach: reload the app or trigger a state update in App.tsx.
+      // For now, the user may need to restart or the App.tsx useEffect will pick it up.
+    } catch (error: any) {
       Alert.alert('Sign In Error', error.message);
     }
-    // If sign-in is successful, the onAuthStateChange listener
-    // in App.tsx will automatically navigate to the HomeScreen.
     setLoading(false);
   }
 
@@ -53,7 +55,7 @@ export default function SignInScreen({ navigation }: SignInScreenProps) {
 
           <Text style={styles.label}>Password</Text>
           <TextInput style={styles.input} placeholder="••••••••" value={password} onChangeText={setPassword} secureTextEntry />
-          
+
           <TouchableOpacity>
              <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
           </TouchableOpacity>

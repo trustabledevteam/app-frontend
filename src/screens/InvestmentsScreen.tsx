@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image, FlatList, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { supabase } from '../lib/supabase';
+import { apiClient } from '../lib/apiClient';
 import { useIsFocused } from '@react-navigation/native'; // Import useIsFocused for re-fetching
 
 // Props to receive navigation functions
@@ -15,20 +15,20 @@ const InvestmentCard = ({ item, onView }: { item: any, onView: (schemeId: string
     <View style={styles.card}>
         <Image source={require('../../assets/royal_chit.png')} style={styles.cardLogo} />
         <View style={styles.cardInfo}>
-            <Text style={styles.cardTitle}>{item.schemes.name}</Text>
+            <Text style={styles.cardTitle}>{item.schemes?.name || item.scheme?.name || '-'}</Text>
             <View style={styles.detailsRow}>
                 <View>
                     <Text style={styles.detailLabel}>Chit value</Text>
-                    <Text style={styles.detailValue}>₹{item.schemes.chit_value}</Text>
+                    <Text style={styles.detailValue}>₹{item.schemes?.chit_value || item.scheme?.chit_value || 0}</Text>
                 </View>
                 <View>
                     <Text style={styles.detailLabel}>Chit group</Text>
-                    <Text style={styles.detailValue}>{item.schemes.chit_id || '-'}</Text>
+                    <Text style={styles.detailValue}>{item.schemes?.chit_id || item.scheme?.chit_id || '-'}</Text>
                 </View>
             </View>
         </View>
         <View style={styles.buttonContainer}>
-            <TouchableOpacity style={styles.viewButton} onPress={() => onView(item.schemes.id)}>
+            <TouchableOpacity style={styles.viewButton} onPress={() => onView(item.schemes?.id || item.scheme?.id || item.scheme_id)}>
                 <Text style={styles.buttonText}>View</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.payButton}>
@@ -46,23 +46,14 @@ export default function InvestmentsScreen({ navigation, onOpenDrawer, onNavigate
     // --- THIS IS THE CORRECTED DATA FETCHING LOGIC ---
     const fetchInvestments = useCallback(async () => {
         setLoading(true);
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) { setLoading(false); return; }
+        try {
+            const userData = await apiClient.get('/api/auth/user');
+            if (!userData || !userData.user) { setLoading(false); return; }
 
-        // Fetch from 'scheme_join_requests' where status is 'ACCEPTED'
-        const { data, error } = await supabase
-            .from('scheme_join_requests')
-            .select(`
-                *,
-                schemes ( * ) 
-            `)
-            .eq('subscriber_id', user.id)
-            .eq('status', 'ACCEPTED'); // The key is to filter by 'ACCEPTED' status
-
-        if (error) {
+            const data = await apiClient.get(`/api/join-requests/my?subscriberId=${userData.user.id}&status=ACCEPTED`);
+            setInvestments(Array.isArray(data) ? data : data.data || []);
+        } catch (error) {
             console.error('Error fetching investments:', error);
-        } else {
-            setInvestments(data || []);
         }
         setLoading(false);
     }, []);
@@ -95,8 +86,8 @@ export default function InvestmentsScreen({ navigation, onOpenDrawer, onNavigate
                 <FlatList
                     data={investments}
                     renderItem={({ item }) => (
-                        <InvestmentCard 
-                            item={item} 
+                        <InvestmentCard
+                            item={item}
                             onView={(schemeId) => navigation.navigate('InvestmentDetail', { schemeId })}
                         />
                     )}
@@ -137,8 +128,8 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         marginTop: 50
     },
-    emptyText: { 
-        textAlign: 'center', 
+    emptyText: {
+        textAlign: 'center',
         color: '#64748B',
         fontSize: 16
     },

@@ -2,9 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { Session } from '@supabase/supabase-js';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { supabase } from './src/lib/supabase';
+import { apiClient } from './src/lib/apiClient';
 import SignInScreen from './src/screens/SignInScreen';
 import SignUpScreen from './src/screens/SignUpScreen';
 import HomeScreen from './src/screens/HomeScreen';
@@ -18,10 +17,10 @@ import SchemeApplicationScreen from './src/screens/SchemeApplicationScreen';
 export type RootStackParamList = {
   SignIn: undefined;
   SignUp: undefined;
-  Home: { session: Session };
-  ProfileSetup: undefined; 
+  Home: { session: any };
+  ProfileSetup: undefined;
   InvestmentDetail: { schemeId: string };
-  AuctionRoom: { scheme: any, auction:any }; 
+  AuctionRoom: { scheme: any, auction:any };
   AuctionWinner: { winningAmount: number };
   AuctionLoser: { winnerTicketId: string, winningAmount: number, nextAuctionDate: string };
   SchemeApplication: { schemeId: string };
@@ -37,34 +36,41 @@ const SplashScreen = () => (
 
 export default function App() {
   const [loading, setLoading] = useState(true);
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<any | null>(null);
   const [profileComplete, setProfileComplete] = useState(false);
 
   const handleProfileComplete = () => {
     setProfileComplete(true);
   };
-  
+
   useEffect(() => {
-    // --- THIS IS THE FINAL AND MOST ROBUST LOGIC ---
-
     const initializeSession = async () => {
-        // 1. Manually refresh the session. This forces a network call.
-        // If the stored token is invalid (e.g., server was restarted),
-        // it will return { data: { session: null } }.
-        const { data: { session: refreshedSession }, error } = await supabase.auth.refreshSession();
+        try {
+            const token = await apiClient.getStoredToken();
 
-        // 2. Check the profile ONLY IF the refreshed session is valid.
-        if (refreshedSession) {
-            setSession(refreshedSession);
-            const { data: profile } = await supabase
-                .from('profiles')
-                .select('full_name, phone')
-                .eq('id', refreshedSession.user.id)
-                .single();
-            
-            setProfileComplete(!!(profile && profile.full_name && profile.phone));
-        } else {
-            // If refresh fails or returns null, clear everything.
+            if (token) {
+                // Verify the token by fetching the current user session
+                const userData = await apiClient.get('/api/auth/user');
+
+                if (userData && userData.user) {
+                    setSession({ user: userData.user });
+
+                    // Check if profile is complete
+                    const profile = await apiClient.get(`/api/profiles/${userData.user.id}`);
+                    setProfileComplete(!!(profile && profile.full_name && profile.phone));
+                } else {
+                    // Token is invalid, clear it
+                    await apiClient.clearTokens();
+                    setSession(null);
+                    setProfileComplete(false);
+                }
+            } else {
+                setSession(null);
+                setProfileComplete(false);
+            }
+        } catch (error) {
+            // Token verification failed, clear tokens
+            await apiClient.clearTokens();
             setSession(null);
             setProfileComplete(false);
         }
@@ -72,34 +78,8 @@ export default function App() {
         setLoading(false);
     };
 
-    // Run the robust initialization on first app load.
     initializeSession();
-
-    // The onAuthStateChange listener is still important for real-time
-    // events like signing in or signing out AFTER the app has loaded.
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-        // When auth state changes, we can trust the session object it provides.
-        // Re-run the profile check with the new session.
-        if (session) {
-            setSession(session);
-            const checkProfile = async () => {
-                const { data: profile } = await supabase
-                    .from('profiles')
-                    .select('full_name, phone')
-                    .eq('id', session.user.id)
-                    .single();
-                setProfileComplete(!!(profile && profile.full_name && profile.phone));
-            };
-            checkProfile();
-        } else {
-            setSession(null);
-            setProfileComplete(false);
-        }
-    });
-
-    return () => subscription.unsubscribe();
   }, []);
-  // --- END OF FINAL LOGIC ---
 
   if (loading) {
     return <SplashScreen />;
@@ -118,9 +98,9 @@ export default function App() {
                     </Stack.Screen>
                     <Stack.Screen name="InvestmentDetail" component={InvestmentDetailScreen}/>
                     <Stack.Screen name="SchemeApplication" component={SchemeApplicationScreen} />
-                    <Stack.Screen name="AuctionRoom" component={AuctionRoomScreen} /> 
-                    <Stack.Screen name="AuctionWinner" component={AuctionWinnerScreen} /> 
-                    <Stack.Screen name="AuctionLoser" component={AuctionLoserScreen} /> 
+                    <Stack.Screen name="AuctionRoom" component={AuctionRoomScreen} />
+                    <Stack.Screen name="AuctionWinner" component={AuctionWinnerScreen} />
+                    <Stack.Screen name="AuctionLoser" component={AuctionLoserScreen} />
                 </>
             ) : (
                 // STATE 2: Logged In & Profile Incomplete -> Force Profile Setup
